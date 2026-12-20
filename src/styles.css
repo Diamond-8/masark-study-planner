@@ -166,6 +166,80 @@ textarea, select { font: inherit; color: inherit; inline-size: 100%; padding: .7
 /* Covers text that would show between the status bar and the pinned tabs on iPhone. */
 .tabs-sticky::before { content: ''; position: absolute; inset-inline: -1.15rem; inset-block: -8rem 0; background: var(--bg); z-index: -1; pointer-events: none; clip-path: inset(0 0 0 0); }
 /* The title sits above that cover while it is still on screen. */
-.lesson > .top, .lesson > .lesson-meta { position: relative; z-index: 4; }
+.lesson .top, .lesson .lesson-meta { position: relative; z-index: 4; }
 
 .sync-link { display: block; text-align: center; font-family: var(--mono, 'IBM Plex Mono', monospace); font-size: .85rem; overflow-wrap: anywhere; user-select: all; }
+
+/* Keyboard hints and the side menu's extras exist only on a computer. */
+.keys, kbd { display: none; }
+.is-over { outline: 3px dashed var(--action); outline-offset: -6px; border-radius: 1rem; }
+
+/* Computer screens. The width must match useWide() in lib/desktop.ts. */
+@media (min-width: 1100px) {
+  :root { --side: clamp(13.5rem, 17vw, 16rem); }
+  body:has(.tabs) { padding-inline-start: var(--side); }
+  main { max-width: 52rem; padding: 2.2rem clamp(1.6rem, 2.6vw, 2.5rem) 4rem; }
+  main.wide, main.split { max-width: 84rem; }
+  main.split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 24vw, 22rem); gap: clamp(1.8rem, 3vw, 3rem); align-items: start; }
+  .split-main { min-inline-size: 0; }
+  .split-side { position: sticky; top: 2.2rem; max-block-size: calc(100dvh - 4rem); overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 1rem; }
+  .split-side > * { margin: 0 !important; flex: none; }
+  .split-side .exams { margin-top: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: 1.1rem 1.2rem .6rem; }
+  .split-side .exams li + li { border-top: 1px solid var(--line); }
+
+  /* Side menu */
+  .tabs { inset: 0 auto 0 0; inline-size: var(--side); flex-direction: column; justify-content: flex-start; gap: .25rem; padding: 1.6rem .9rem 1rem; border-top: 0; border-inline-end: 1px solid var(--line); overflow-y: auto; }
+  [dir='rtl'] .tabs { inset: 0 0 0 auto; }
+  .brand { font: 600 1.7rem/1.3 var(--display); color: var(--action); padding-inline: .9rem; margin-bottom: 1.2rem; }
+  .tabs a { flex: none; max-width: none; flex-direction: row; gap: .8rem; padding: .65rem .9rem; border-radius: .7rem; font-size: 1rem; }
+  .tabs a[aria-current] { background: var(--tint); }
+  .nav-subjects { order: 1; margin-top: .9rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+  .nav-subjects button { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; inline-size: 100%; padding: .55rem .9rem; border-radius: .7rem; color: var(--muted); font-size: .94rem; overflow-wrap: anywhere; }
+  .nav-subjects [aria-current] { background: var(--tint); color: var(--action); font-weight: 700; }
+
+  /* The pointer gets an answer wherever something can be clicked. */
+  @media (hover: hover) {
+    .tabs a:hover, .nav-subjects button:hover, .icon-btn:hover { background: var(--sunken); }
+    .topic-list button:hover, .card-list button:hover, .history button:hover { background: var(--tint); }
+    .tabs a[aria-current]:hover, .nav-subjects [aria-current]:hover { background: var(--tint); }
+    .btn:not(:disabled):hover, .ratings button:hover { filter: brightness(1.08); }
+    .subject-list button:hover, .options button:not(:disabled):hover, .drop:hover { border-color: var(--action); }
+    button.session-title:hover { color: var(--action); text-decoration-color: currentColor; }
+    .text-btn:hover { text-decoration: underline; text-underline-offset: .3em; }
+    .ref:hover { background: var(--action); color: var(--on-action); }
+  }
+  .icon-btn { border-radius: .7rem; }
+  .topic-list button, .card-list button, .history button { padding-inline: .7rem; border-radius: .6rem; }
+
+  /* Today and plan */
+  .hero { padding: 1.8rem 2rem 1.5rem; } .hero h1 { font-size: 2.8rem; } .ribbon { block-size: 1.8rem; }
+  .plan-day { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: .6rem 2rem; padding-block: 1.4rem; }
+  .plan-day-head { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: .1rem; grid-row: span 3; } .plan-day-head span { white-space: normal; }
+  .exam-mark { margin-top: 0; } .plan-day > :not(.plan-day-head) { grid-column: 2; } .plan-day .session:first-child { margin-top: 0; }
+
+  /* Subjects, cards and settings use the width */
+  .subject-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 1.1rem; max-inline-size: 60rem; } .subject-list li + li { margin-top: 0; } .subject-list button { block-size: 100%; padding: 1.3rem 1.4rem; align-content: space-between; }
+  .card-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .9rem; } .card-list li { border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); } .card-list button { block-size: 100%; align-content: start; padding: 1rem 1.1rem; border-radius: .9rem; }
+  .panels { columns: 2; column-gap: 1.4rem; } .panel { break-inside: avoid; background: var(--surface); border: 1px solid var(--line); border-radius: 1.1rem; padding: 1.5rem; margin-bottom: 1.4rem; } .panel .sample, .panel .stepper, .panel .weekdays button:not([aria-pressed='true']) { background: var(--bg); } .panel .hours-check { margin-bottom: 0; }
+  .split-side .subject-tools { margin-block: 0; flex-direction: column; } .split-side .btn.wide { margin-top: 0; }
+
+  /* Lesson: the slide stays beside the text */
+  main.lesson { grid-template-columns: minmax(0, 1fr) clamp(19rem, 33vw, 33rem); }
+  .lesson .split-main { max-inline-size: 47rem; justify-self: center; inline-size: 100%; }
+  .lesson-meta { margin-top: -.6rem; }
+  .slide-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; padding: .5rem .9rem .8rem; }
+  .slide-panel .slide-image { aspect-ratio: 4 / 3; display: grid; align-content: center; background: var(--sunken); border-radius: .5rem; overflow: hidden; } .slide-panel .slide-image:has(img) { aspect-ratio: auto; background: none; } .slide-panel .skeleton { block-size: 100%; min-block-size: 12rem; }
+  .slide-panel > .slide-text { max-block-size: 45dvh; overflow-y: auto; }
+  .lesson .split-side .subject-tools { flex-direction: row; }
+
+  /* Windows open in the middle */
+  .sheet { margin: auto; border-radius: 1.2rem; max-inline-size: 46rem; } .sheet-body { padding: 1.2rem 1.6rem 1.6rem; }
+  .sheet:has(.slide-image) { max-inline-size: min(72rem, 92vw); } .sheet .slide-image img { max-block-size: 72dvh; inline-size: auto; max-inline-size: 100%; margin-inline: auto; }
+  .toaster { bottom: 2rem; padding-inline-start: var(--side); }
+
+  .keys { display: block; margin-top: 1rem; text-align: center; }
+  kbd { display: inline-block; margin-inline-start: .5rem; min-inline-size: 1.4rem; padding: .05rem .3rem; border: 1px solid currentColor; border-radius: .3rem; font: 500 .75rem/1.3 var(--body); opacity: .7; }
+  .options kbd { float: inline-end; }
+  .btn.wide { max-inline-size: 26rem; margin-inline: auto; display: flex; } .split-side .btn.wide { max-inline-size: none; }
+  .onboarding { padding-top: 2.5rem; }
+}

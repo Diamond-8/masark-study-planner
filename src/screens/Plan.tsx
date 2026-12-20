@@ -1,6 +1,7 @@
 import { GeneratorBar } from '../components/GeneratorBar';
 import { HoursCheck } from '../components/HoursCheck';
 import { Empty, Header, toast } from '../components/ui';
+import { useWide } from '../lib/desktop';
 import { formatDay, today } from '../lib/dates';
 import { useT } from '../lib/i18n';
 import { examOf } from '../lib/planner';
@@ -29,17 +30,18 @@ const lessonsOn = (list: Session[]) => list.filter((s) => s.kind === 'learn').le
 export function Plan() {
   const { t, lang, duration } = useT();
   const { sessions, subjects, settings } = useStore();
+  const wide = useWide();
   const from = today();
   const exams = subjects.map((s) => ({ name: s.name, date: examOf(s, settings.examStart) })).filter((x) => x.date >= from);
   const days = [...new Set([...sessions.filter((s) => s.date >= from).map((s) => s.date), ...exams.map((e) => e.date)])].sort();
 
+  const overview = <><GeneratorBar /><HoursCheck /><ShortageNotice /><OutlookList /></>;
+
   return (
-    <main>
+    <main className="split">
+      <div className="split-main">
       <Header title={t.plan} />
-      <GeneratorBar />
-      <HoursCheck />
-      <ShortageNotice />
-      <OutlookList />
+      {!wide && overview}
       {sessions.some((s) => s.date >= from) ? (
         <>
           {days.map((day) => {
@@ -49,13 +51,15 @@ export function Plan() {
                 <div className="plan-day-head"><h2>{day === from ? t.today : formatDay(day, lang)}</h2>
                   {list.length > 0 && <span>{lessonsOn(list) > 0 && `${t.lessonCount(lessonsOn(list))}، `}{t.aboutTime(duration(list.reduce((n, s) => n + s.minutes, 0)))}</span>}</div>
                 {exams.filter((e) => e.date === day).map((e) => <p className="exam-mark" key={e.name}>{t.examOf(e.name)}</p>)}
-                {list.map((s) => <SessionRow key={s.id} session={s} readOnly />)}
+                {list.length > 0 && <div className="plan-sessions">{list.map((s) => <SessionRow key={s.id} session={s} readOnly />)}</div>}
               </section>
             );
           })}
           <button className="btn quiet wide" onClick={() => void replan().then(() => toast(t.rebalanced))}>{t.rebalance}</button>
         </>
       ) : <Empty title={t.nothingLeft} text={t.emptyPlan} />}
+      </div>
+      {wide && <aside className="split-side">{overview}</aside>}
     </main>
   );
 }

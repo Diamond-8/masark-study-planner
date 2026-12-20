@@ -4,6 +4,7 @@ import { SlideRef, textDir } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Icon, Progress, Sheet } from '../components/ui';
 import { dueCards, newCard, rate, visible } from '../lib/cards';
+import { useKeys } from '../lib/desktop';
 import { daysBetween, today } from '../lib/dates';
 import { useT } from '../lib/i18n';
 import { examOf } from '../lib/planner';
@@ -35,6 +36,23 @@ export function CardsPage({ topicId }: { topicId: string }) {
   const back = () => goBack(topicId ? `topic/${topicId}` : 'today');
   const title = topicId ? topics.find((x) => x.id === topicId)?.title ?? t.cards : t.cards;
 
+  const answer = (rating: Rating) => {
+    if (!card) return;
+    void rateCard(card, rating);
+    setTurned(false);
+    setReviewed(reviewed + 1);
+    // Let the card turn back before the next one appears, so its answer is never shown early.
+    setTimeout(() => setPile((p) => (rating === 'again' ? [...p.slice(1), p[0]] : p.slice(1))), 180);
+  };
+  useKeys((key) => {
+    if (!card) return false;
+    if (key === ' ' || key === 'Enter') { setTurned(!turned); return true; }
+    const rating = RATINGS[Number(key) - 1];
+    if (!turned || !rating) return false;
+    answer(rating);
+    return true;
+  });
+
   if (!card || !subject) {
     return (
       <main><Header title={title} onBack={back} />
@@ -44,13 +62,6 @@ export function CardsPage({ topicId }: { topicId: string }) {
     );
   }
 
-  const answer = (rating: Rating) => {
-    void rateCard(card, rating);
-    setTurned(false);
-    setReviewed(reviewed + 1);
-    // Let the card turn back before the next one appears, so its answer is never shown early.
-    setTimeout(() => setPile((p) => (rating === 'again' ? [...p.slice(1), p[0]] : p.slice(1))), 180);
-  };
   const exam = examOf(subject, settings.examStart);
   const when = (r: Rating) => {
     const days = daysBetween(today(), rate(card, r, today(), exam).due || today());
@@ -63,7 +74,7 @@ export function CardsPage({ topicId }: { topicId: string }) {
       <div className="pile-count muted small"><bdi>{topic?.title}</bdi><span>{t.cardsCount(pile.length)}</span></div>
       <Progress value={(initial.length - pile.length) / initial.length} label={t.cards} />
       <br />
-      <button className={turned ? 'flip turned' : 'flip'} onClick={() => setTurned(!turned)} aria-label={t.flip}>
+      <button className={turned ? 'flip turned' : 'flip'} onClick={(e) => { e.currentTarget.blur(); setTurned(!turned); }} aria-label={t.flip}>
         <span className="flip-inner">
           <span className="face front" dir={textDir(card.front, subject.mode)} aria-hidden={turned}><span><Inline text={card.front} /></span><span className="face-hint">{t.flip}</span></span>
           <span className="face back" dir={textDir(card.back, subject.mode)} aria-hidden={!turned}><span><Inline text={card.back} /></span></span>
@@ -72,8 +83,9 @@ export function CardsPage({ topicId }: { topicId: string }) {
       <div className="rating-area">
         {turned && <>
           <p className="muted small">{t.howWell} {card.slides.map((n) => <SlideRef key={n} n={n} onOpen={setSlide} />)}</p>
-          <div className="ratings">{RATINGS.map((r) => <button key={r} className={r} onClick={() => answer(r)}>{t[r]}<small>{when(r)}</small></button>)}</div>
+          <div className="ratings">{RATINGS.map((r, i) => <button key={r} className={r} onClick={(e) => { e.currentTarget.blur(); answer(r); }}>{t[r]}<kbd>{i + 1}</kbd><small>{when(r)}</small></button>)}</div>
         </>}
+        <p className="keys muted small">{turned ? t.keysRate : t.keysFlip}</p>
       </div>
       {slide > 0 && file && <SlideViewer file={file} start={slide} onClose={() => setSlide(0)} />}
     </main>
@@ -118,7 +130,7 @@ export function DeckPage({ id }: { id: string }) {
   if (!subject) return <main><Header title={t.cards} onBack={() => goBack('subjects')} /></main>;
   const mine = cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode));
   return (
-    <main>
+    <main className="wide">
       <Header title={`${t.cards}: ${subject.name}`} onBack={() => goBack(`subject/${id}`)} action={<button className="icon-btn" aria-label={t.addCard} onClick={() => setEditing('new')}><Icon name="plus" /></button>} />
       {!mine.length && <Empty title={t.noCards} text={t.noCardsText}><button className="btn" onClick={() => setEditing('new')}>{t.addCard}</button></Empty>}
       {topics.filter((x) => mine.some((c) => c.topicId === x.id)).sort((a, b) => a.order - b.order).map((x) => (

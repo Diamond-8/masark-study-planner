@@ -5,6 +5,7 @@ import { SlideRef, textDir } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Progress, toast } from '../components/ui';
 import { generateJson } from '../lib/ai';
+import { useKeys } from '../lib/desktop';
 import { formatDay, today } from '../lib/dates';
 import { db } from '../lib/db';
 import { regenerateQuiz, request } from '../lib/generator';
@@ -101,6 +102,21 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
   };
   const next = () => { setSelfGrade(false); if (last) void finish(questions.map((x) => answers[x.id] ?? { question: x, given: '', score: 0 })); else { setI(i + 1); window.scrollTo(0, 0); } };
 
+  const choose = (n: number) => { setDrafts({ ...drafts, [q.id]: n }); if (!exam) set({ question: q, given: n, score: n === q.answer ? 1 : 0 }); };
+  useKeys((key) => {
+    if (busy) return false;
+    if (key === 'Enter') {
+      // Handing in a mock exam stays a deliberate click.
+      if (exam ? last : !answer) return false;
+      if (exam) { setI(i + 1); window.scrollTo(0, 0); } else next();
+      return true;
+    }
+    const n = Number(key) - 1;
+    if (q.type === 'short' || (!exam && answer) || !(n >= 0 && n < choicesOf(q, t).length)) return false;
+    choose(n);
+    return true;
+  });
+
   return (
     <main>
       <Header title={title} onBack={() => (Object.keys(answers).length || Object.keys(drafts).length ? setLeaving(true) : onLeave())} />
@@ -113,7 +129,7 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
           {choicesOf(q, t).map((o, n) => (
             <button key={n} dir={q.type === 'tf' ? undefined : textDir(o, mode)} disabled={!exam && !!answer} aria-pressed={exam ? draft === n : answer?.given === n}
               className={answer ? (n === q.answer ? 'is-right' : n === answer.given ? 'is-wrong' : '') : draft === n ? 'picked' : ''}
-              onClick={() => { setDrafts({ ...drafts, [q.id]: n }); if (!exam) set({ question: q, given: n, score: n === q.answer ? 1 : 0 }); }}><Inline text={o} /></button>
+              onClick={(e) => { e.currentTarget.blur(); choose(n); }}><kbd>{n + 1}</kbd><Inline text={o} /></button>
           ))}
         </div>
       ) : (
@@ -138,6 +154,7 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
           {last ? <button className="btn" disabled={busy} onClick={() => void submitExam()}>{busy ? t.checking : t.finishExam}</button> : <button className="btn" onClick={() => { setI(i + 1); window.scrollTo(0, 0); }}>{t.nextQuestion}</button>}
         </div>
       )}
+      {q.type !== 'short' && <p className="keys muted small">{answer || (exam && draft !== undefined && !last) ? t.keysNext : t.keysChoose(choicesOf(q, t).length)}</p>}
       {viewer}
       {leaving && <Confirm text={t.leaveQuizQ} action={t.leave} onClose={() => setLeaving(false)} onConfirm={onLeave} />}
     </main>

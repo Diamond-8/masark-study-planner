@@ -5,6 +5,7 @@ import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Segmented, toast } from '../components/ui';
 import { db } from '../lib/db';
 import { regenerateLesson, request } from '../lib/generator';
+import { useWide } from '../lib/desktop';
 import { useT } from '../lib/i18n';
 import { HOSTED } from '../lib/platform';
 import { go, goBack } from '../lib/router';
@@ -18,7 +19,11 @@ export function LessonPage({ id, initial }: { id: string; initial?: string }) {
   const { topics, subjects, files, lessonIds, generator, cards } = useStore();
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [tab, setTab] = useState<Tab>(initial === 'summary' ? 'summary' : 'explanation');
-  const [slide, setSlide] = useState(0);
+  const [slide, openSlide] = useState(0);
+  /** Counts clicks on references, so the panel returns to a slide that was clicked twice. */
+  const [clicks, setClicks] = useState(0);
+  const setSlide = (n: number) => { openSlide(n); setClicks((c) => c + 1); };
+  const wide = useWide();
   const [shown, setShown] = useState<Set<number>>(new Set());
   const [rewriting, setRewriting] = useState(false);
 
@@ -41,8 +46,20 @@ export function LessonPage({ id, initial }: { id: string; initial?: string }) {
   const writing = generator.running && generator.kind === 'lesson' && generator.label === topic.title;
   const change = (v: Tab) => { setTab(v); window.scrollTo({ top: 0 }); };
 
+  const actions = (
+    <>
+          <div className="subject-tools">
+            <button className="btn quiet" onClick={() => go(`quiz/${id}`)}>{t.quizMe}</button>
+            <button className="btn quiet" onClick={() => go(`cards/${id}`)}>{t.cards} ({cards.filter((c) => c.topicId === id && (c.own || c.mode === mode)).length})</button>
+          </div>
+          <button className={topic.doneOn ? 'btn quiet wide' : 'btn wide'} onClick={() => void setTopicDone(id, !topic.doneOn).then(() => !topic.doneOn && toast(t.topicDone))}>{topic.doneOn ? t.reopenTopic : t.finishTopic}</button>
+          <button className="text-btn center" onClick={() => setRewriting(true)}>{t.rewrite}</button>
+    </>
+  );
+
   return (
-    <main className="lesson">
+    <main className="lesson split">
+      <div className="split-main">
       <Header title={topic.title} onBack={() => goBack(`subject/${subject.id}`)} />
       <p className="lesson-meta muted small"><bdi>{subject.name}</bdi><button className="text-btn" onClick={() => setSlide(topic.from)}>{t.slidesRange(topic.from, topic.to)}</button><span>{t.minutes(topic.minutes)}</span><span>{t.difficulty} {topic.difficulty}/5</span></p>
 
@@ -78,19 +95,16 @@ export function LessonPage({ id, initial }: { id: string; initial?: string }) {
           {tab === 'summary' && <RichText text={lesson.summary.map((s) => `- ${s}`).join('\n')} mode={mode} onSlide={setSlide} />}
 
           <p className="muted small note">{t.aiNote}</p>
-          <div className="subject-tools">
-            <button className="btn quiet" onClick={() => go(`quiz/${id}`)}>{t.quizMe}</button>
-            <button className="btn quiet" onClick={() => go(`cards/${id}`)}>{t.cards} ({cards.filter((c) => c.topicId === id && (c.own || c.mode === mode)).length})</button>
-          </div>
-          <button className={topic.doneOn ? 'btn quiet wide' : 'btn wide'} onClick={() => void setTopicDone(id, !topic.doneOn).then(() => !topic.doneOn && toast(t.topicDone))}>{topic.doneOn ? t.reopenTopic : t.finishTopic}</button>
-          <button className="text-btn center" onClick={() => setRewriting(true)}>{t.rewrite}</button>
+          {!wide && actions}
         </>
       ) : stored ? <div className="skeleton tall" />
         : topic.lessonError ? <Empty title={t.lessonFailed} text={t.errors[topic.lessonError] ?? ''}><button className="btn" onClick={() => void request('lesson', topic.id)}>{t.retry}</button></Empty>
         : HOSTED && !writing ? <><Empty title={t.lessonNone} text={t.usesClaude}><button className="btn" onClick={() => void request('lesson', topic.id)}>{t.writeLesson}</button></Empty><GeneratorBar /></>
         : <><Empty title={writing ? t.lessonWriting : t.lessonWaiting} text={writing ? t.lessonWritingText : t.lessonWaitingText} /><GeneratorBar />{writing && <div className="skeleton tall" />}</>}
 
-      {slide > 0 && <SlideViewer file={file} start={slide} onClose={() => setSlide(0)} />}
+      </div>
+      {wide && <aside className="split-side"><SlideViewer key={clicks} file={file} start={slide || topic.from} />{lesson && actions}</aside>}
+      {!wide && slide > 0 && <SlideViewer file={file} start={slide} onClose={() => setSlide(0)} />}
       {rewriting && <Confirm text={t.rewriteQ} action={t.rewrite} onClose={() => setRewriting(false)} onConfirm={() => void regenerateLesson(topic, lessonId)} />}
     </main>
   );

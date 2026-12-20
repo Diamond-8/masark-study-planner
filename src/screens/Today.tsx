@@ -4,6 +4,7 @@ import { HoursCheck } from '../components/HoursCheck';
 import { Empty, Icon } from '../components/ui';
 import { daysBetween, formatDay, today, weekday } from '../lib/dates';
 import { cardLoad, visible } from '../lib/cards';
+import { useWide } from '../lib/desktop';
 import { request } from '../lib/generator';
 import { useT } from '../lib/i18n';
 import { HOSTED } from '../lib/platform';
@@ -17,6 +18,7 @@ import type { Session } from '../lib/types';
 export function Today() {
   const { t, lang, duration } = useT();
   const { settings, subjects, topics, files, sessions, cards, attempts, stats, lessonIds, generator } = useStore();
+  const wide = useWide();
   const day = today();
   const list = sessionsOn(sessions, day);
   const load = cardLoad(visible(cards, new Map(subjects.map((s) => [s.id, s.mode]))), day);
@@ -44,8 +46,20 @@ export function Today() {
   const isOff = settings.offWeekdays.includes(weekday(day)) || settings.offDates.includes(day);
   const exams = subjects.map((s) => ({ s, date: examOf(s, settings.examStart) })).filter((x) => x.date && x.date >= day).sort((a, b) => a.date.localeCompare(b.date));
 
+  const notices = (
+    <>
+      <GeneratorBar />
+      <HoursCheck onlyProblems />
+
+      {HOSTED && missing.length > 0 && !generator.running && (
+        <section className="gen"><p>{t.prepareToday(missing.length)}</p><p className="muted small">{t.usesClaude}</p><button className="text-btn" onClick={() => void request('lesson', ...missing)}>{t.prepareButton}</button></section>
+      )}
+    </>
+  );
+
   return (
-    <main>
+    <main className="split">
+      <div className="split-main">
       <div className="day-head">
         <p>{formatDay(day, lang)}</p>
         <p className="stats">
@@ -77,12 +91,7 @@ export function Today() {
         </Empty>
       )}
 
-      <GeneratorBar />
-      <HoursCheck onlyProblems />
-
-      {HOSTED && missing.length > 0 && !generator.running && (
-        <section className="gen"><p>{t.prepareToday(missing.length)}</p><p className="muted small">{t.usesClaude}</p><button className="text-btn" onClick={() => void request('lesson', ...missing)}>{t.prepareButton}</button></section>
-      )}
+      {!wide && notices}
 
       {total > 0 && (
         <ol className="sessions">
@@ -109,7 +118,9 @@ export function Today() {
         <section className="finished"><p>{t.dayDoneText}</p>{upcoming && <button className="btn quiet" onClick={addLesson}>{t.studyMore}</button>}</section>
       )}
 
-      <OutlookList />
+      {!wide && <OutlookList />}
+      </div>
+      {wide && <aside className="split-side">{notices}<OutlookList /></aside>}
     </main>
   );
 }

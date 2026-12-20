@@ -7,7 +7,8 @@ import type { StudyFile } from '../lib/types';
 import { Icon, Sheet } from './ui';
 
 /** Shows the real slide behind a reference, so the student can check the AI. */
-export function SlideViewer({ file, start, onClose }: { file: StudyFile; start: number; onClose: () => void }) {
+/** Without onClose it is a fixed panel beside the lesson instead of a window over it. */
+export function SlideViewer({ file, start, onClose }: { file: StudyFile; start: number; onClose?: () => void }) {
   const { t } = useT();
   const [n, setN] = useState(start);
   const [text, setText] = useState('');
@@ -37,8 +38,8 @@ export function SlideViewer({ file, start, onClose }: { file: StudyFile; start: 
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [file, n]);
 
-  return (
-    <Sheet title={`${file.name}`} onClose={onClose}>
+  const body = (
+    <>
       <div className="slide-nav">
         <button className="icon-btn" onClick={() => setN(n - 1)} disabled={n <= 1} aria-label={t.slide(n - 1)}><Icon name="back" /></button>
         <span>{t.slide(n)}</span>
@@ -52,6 +53,7 @@ export function SlideViewer({ file, start, onClose }: { file: StudyFile; start: 
       {text && (file.kind === 'pptx' || state === 'missing'
         ? <div className="slide-text" dir="auto">{text}</div>
         : <details><summary>{t.slideText}</summary><div className="slide-text" dir="auto">{text}</div></details>)}
-    </Sheet>
+    </>
   );
+  return onClose ? <Sheet title={file.name} onClose={onClose}>{body}</Sheet> : <section className="slide-panel" aria-label={file.name}>{body}</section>;
 }

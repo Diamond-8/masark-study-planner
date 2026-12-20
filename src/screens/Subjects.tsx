@@ -3,6 +3,7 @@ import { GeneratorBar } from '../components/GeneratorBar';
 import { RichText } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Icon, Progress, Segmented, Sheet, toast } from '../components/ui';
+import { useFileDrop, useWide } from '../lib/desktop';
 import { daysBetween, formatDay, today } from '../lib/dates';
 import { ExtractError } from '../lib/extract';
 import { allowFiles, kick, request, retryFile } from '../lib/generator';
@@ -18,7 +19,7 @@ export function Subjects() {
   const { t, lang } = useT();
   const { subjects, topics, sessions, settings } = useStore();
   return (
-    <main>
+    <main className="wide">
       <Header title={t.subjects} action={<button className="btn compact" onClick={() => go('add')}><Icon name="plus" size={20} />{t.addSubject}</button>} />
       <GeneratorBar />
       {!subjects.length && <Empty title={t.noSubjects} text={t.noSubjectsText} />}
@@ -109,6 +110,10 @@ export function AddSubject() {
   const input = useRef<HTMLInputElement>(null);
   const { upload, status, busy, hasErrors } = useUploads();
 
+  const add = (picked: File[]) => setFiles((old) => [...old, ...picked.filter((p) => !old.some((o) => o.name === p.name && o.size === p.size))]);
+  const { over, target } = useFileDrop(add, busy);
+  const wide = useWide();
+
   const dateError = examDate ? (examDate <= today() ? t.pastDate : '') : settings.examStart <= today() ? t.needDate : '';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -126,10 +131,9 @@ export function AddSubject() {
       <form className="form" onSubmit={submit}>
         <div className="field">
           <span className="label">{t.files}</span>
-          <button type="button" className="drop" onClick={() => input.current?.click()} disabled={busy}><Icon name="file" /><strong>{t.addFiles}</strong><small>{t.fileTypes}</small></button>
+          <button type="button" className={over ? 'drop is-over' : 'drop'} {...target} onClick={() => input.current?.click()} disabled={busy}><Icon name="file" /><strong>{t.addFiles}</strong><small>{t.fileTypes}{wide && ` (${t.orDrop})`}</small></button>
           <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => {
-            const picked = [...(e.target.files ?? [])];
-            setFiles((old) => [...old, ...picked.filter((p) => !old.some((o) => o.name === p.name && o.size === p.size))]);
+            add([...(e.target.files ?? [])]);
             e.target.value = '';
           }} />
           {files.length > 0 && <ul className="picked">{files.map((f) => <li key={f.name}><bdi>{f.name}</bdi>{!busy && <button type="button" className="icon-btn" aria-label={`${t.remove} ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}><Icon name="close" size={18} /></button>}</li>)}</ul>}
@@ -180,15 +184,15 @@ export function SubjectPage({ id }: { id: string }) {
   const [deleting, setDeleting] = useState<StudyFile | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const { upload, status, busy } = useUploads();
+  const { over, target } = useFileDrop((picked) => void upload(id, picked), busy);
+  const wide = useWide();
   const subject = subjects.find((s) => s.id === id);
   if (!subject) return <main><Header title={t.subjects} onBack={() => goBack('subjects')} /><Empty title={t.noSubjects} text={t.noSubjectsText} /></main>;
   const mine = topics.filter((x) => x.subjectId === id);
   const value = progressOf(mine, sessions);
   const exam = examOf(subject, settings.examStart);
-
-  return (
-    <main>
-      <Header title={subject.name} onBack={() => goBack('subjects')} action={<button className="icon-btn" onClick={() => setEditing(true)} aria-label={t.editSubject}><Icon name="edit" /></button>} />
+  const overview = (
+    <>
       <div className="subject-summary"><Progress value={value} label={subject.name} />
         <p className="muted small"><span>{Math.round(value * 100)}%</span>{exam && <span>{t.examDate}: {formatDay(exam, lang)}</span>}</p></div>
       <GeneratorBar />
@@ -196,6 +200,15 @@ export function SubjectPage({ id }: { id: string }) {
         <button className="btn quiet" onClick={() => go(`mock/${id}`)}>{t.mockExam}</button>
         <button className="btn quiet" onClick={() => go(`deck/${id}`)}>{t.cards} ({cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode)).length})</button>
       </div>}
+    </>
+  );
+  const more = <>{status}<button className="btn quiet wide" disabled={busy} onClick={() => input.current?.click()}><Icon name="plus" size={20} />{t.addFiles}</button></>;
+
+  return (
+    <main className={over ? 'split is-over' : 'split'} {...target}>
+      <div className="split-main">
+      <Header title={subject.name} onBack={() => goBack('subjects')} action={<button className="icon-btn" onClick={() => setEditing(true)} aria-label={t.editSubject}><Icon name="edit" /></button>} />
+      {!wide && overview}
       {files.filter((f) => f.subjectId === id).map((f) => (
         <section className="file" key={f.id}>
           <div className="file-head"><div><h2 dir="auto">{f.name}</h2><p className="muted small">{t.slides(f.slideCount)}</p></div>
@@ -217,9 +230,10 @@ export function SubjectPage({ id }: { id: string }) {
           )}
         </section>
       ))}
-      {status}
-      <button className="btn quiet wide" disabled={busy} onClick={() => input.current?.click()}><Icon name="plus" size={20} />{t.addFiles}</button>
+      {!wide && more}
       <input ref={input} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { const picked = [...(e.target.files ?? [])]; e.target.value = ''; void upload(id, picked); }} />
+      </div>
+      {wide && <aside className="split-side">{overview}{more}<p className="muted small">{t.orDropPage}</p></aside>}
       {editing && <EditSubject subject={subject} onClose={() => setEditing(false)} />}
       {deleting && <Confirm text={t.deleteFileQ} action={t.delete} onClose={() => setDeleting(null)} onConfirm={() => void removeFile(deleting.id).then(() => replan())} />}
     </main>

@@ -11,6 +11,8 @@ import { today } from './lib/dates';
 import { startGenerator } from './lib/generator';
 import { useT } from './lib/i18n';
 import { HOSTED } from './lib/platform';
+import { useWide } from './lib/desktop';
+import { progressOf } from './lib/progress';
 import { go, useRoute } from './lib/router';
 import { ensurePlan, getState, start, useStore } from './lib/store';
 import { startSync, syncNow } from './lib/sync';
@@ -25,8 +27,20 @@ import { Today } from './screens/Today';
 
 const TABS: IconName[] = ['today', 'plan', 'subjects', 'settings'];
 
+/** On a computer the side menu also lists the subjects, one click away. */
+function SubjectLinks({ current }: { current: string }) {
+  const { subjects, topics, sessions } = useStore();
+  if (!subjects.length) return null;
+  return (
+    <ul className="nav-subjects">{subjects.map((s) => (
+      <li key={s.id}><button aria-current={s.id === current ? 'page' : undefined} onClick={() => go(`subject/${s.id}`)}><span dir="auto">{s.name}</span><small>{Math.round(progressOf(topics.filter((x) => x.subjectId === s.id), sessions) * 100)}%</small></button></li>
+    ))}</ul>
+  );
+}
+
 function App() {
-  const { ready, settings, storage } = useStore();
+  const { ready, settings, storage, topics, files } = useStore();
+  const wide = useWide();
   const { t } = useT();
   const route = useRoute();
   const [page = 'today', id = '', sub] = route;
@@ -69,6 +83,7 @@ function App() {
   if (!settings.onboarded) return <><Onboarding /><Toaster /></>;
 
   const tab = TABS.includes(page as IconName) ? page : page === 'cards' && !id ? 'today' : 'subjects';
+  const subjectId = ['subject', 'deck', 'mock'].includes(page) ? id : ['topic', 'quiz', 'cards'].includes(page) ? topics.find((x) => x.id === id)?.subjectId : page === 'file' ? files.find((f) => f.id === id)?.subjectId : '';
   return (
     <>
       {storage === 'unsaved' && <p className="unsaved" role="status">{t.unsaved}</p>}
@@ -77,9 +92,11 @@ function App() {
         : page === 'add' ? <AddSubject /> : page === 'subject' ? <SubjectPage key={id} id={id} /> : page === 'topic' ? <LessonPage key={id} id={id} initial={sub} />
         : page === 'file' ? <FilePage key={id} id={id} /> : <Today />}
       <nav className="tabs">
+        {wide && <p className="brand">{t.brand}</p>}
         {TABS.map((name) => (
           <a key={name} href={HOSTED ? undefined : `#/${name}`} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go(name)} onClick={(e) => { e.preventDefault(); go(name); }} aria-current={tab === name ? 'page' : undefined}><Icon name={name} /><span>{t[name as 'today' | 'plan' | 'subjects' | 'settings']}</span></a>
         ))}
+        {wide && <SubjectLinks current={subjectId ?? ''} />}
       </nav>
       <Toaster />
     </>

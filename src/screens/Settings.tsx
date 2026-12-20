@@ -63,8 +63,9 @@ export function SettingsPage() {
   };
 
   return (
-    <main>
+    <main className="wide">
       <Header title={t.settings} />
+      <div className="panels">
       <section className="panel"><h2>{t.studyTime}</h2>
         <label className="field"><span className="label">{t.examStart}</span><input type="date" value={s.examStart} onChange={(e) => void updateSettings({ examStart: e.target.value }, { replan: true })} />{s.examStart && s.examStart < today() && <span className="error">{t.pastDate}</span>}</label>
         <div className="field"><span className="label">{t.hoursPerDay}</span><Stepper label={t.hoursPerDay} value={s.hoursPerDay} min={0.5} max={14} step={0.5} format={t.hours} onChange={(hoursPerDay) => void updateSettings({ hoursPerDay }, { replan: true })} /></div>
@@ -101,6 +102,7 @@ export function SettingsPage() {
         {!HOSTED && used > 0 && <p className="muted small">{t.storage(`${(used / 1e6).toFixed(0)} MB`)}</p>}
         <button className="text-btn danger-text" onClick={() => setWiping(true)}>{t.wipe}</button>
       </section>
+      </div>
       <p className="muted small">{t.version(APP_VERSION)}</p>
       {importing && <Confirm text={t.importQ} action={t.replace} onClose={() => setImporting(null)} onConfirm={() => void restoreBackup(importing).then(() => { toast(t.imported); kick(); }, (e) => { console.error(e); toast(t.notBackup); })} />}
       {wiping && <Confirm text={HOSTED ? t.wipeQHosted : t.wipeQ} action={t.wipe} onClose={() => setWiping(false)} onConfirm={() => void wipeAll().then(() => (HOSTED ? flush() : undefined)).then(() => location.reload())} />}
