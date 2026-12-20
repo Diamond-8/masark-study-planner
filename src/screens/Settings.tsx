@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GeneratorBar } from '../components/GeneratorBar';
 import { HoursCheck } from '../components/HoursCheck';
 import { Confirm, Header, Icon, Segmented, Stepper, toast, Weekdays } from '../components/ui';
 import { checkAccess } from '../lib/ai';
@@ -91,6 +92,8 @@ export function SettingsPage() {
         <p className="points-now"><Icon name="star" size={28} /><strong>{t.points(points)}</strong><span className="muted">{t.level(levelOf(points).level)}</span></p>
         <div className="row-actions"><button className="btn quiet" disabled={!points} onClick={() => setResetting(true)}>{t.resetPoints}</button></div>
       </section>
+
+      {!HOSTED && <section className="panel"><h2>{t.writingTitle}</h2><GeneratorBar always /></section>}
 
       {!HOSTED && <section className="panel"><h2>{t.ai}</h2><AccessCode onOk={() => void syncNow()} /></section>}
 

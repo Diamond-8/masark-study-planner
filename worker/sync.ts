@@ -56,7 +56,7 @@ export class SyncStore {
       await this.wake();
       return Response.json({ ok: true });
     }
-    if (at === 'POST /api/sync/lock') return Response.json(this.lock(await request.json() as { holder: string; ttl: number }));
+    if (at === 'POST /api/sync/lock') return Response.json({ acquired: false }); // versions before 9 wrote in the app; now only the server writes
     const id = searchParams.get('id') ?? '';
     const i = Number(searchParams.get('i'));
     if (at === 'PUT /api/sync/file' && id) {
@@ -93,8 +93,6 @@ export class SyncStore {
 
   /** One piece per alarm. If the server restarts in between, Cloudflare runs the alarm again. */
   async alarm(): Promise<void> {
-    // A phone that still runs an older version may be writing right now.
-    if (!this.lock({ holder: 'server', ttl: 300_000 }).acquired) return this.state.storage.setAlarm(Date.now() + 15_000);
     const rows = this.rows();
     const work = this.work();
     this.job = nextJob(rows, work);
@@ -109,7 +107,6 @@ export class SyncStore {
       if (!this.work().blocked) this.upcoming = nextJob(rows, this.work());
     } finally {
       this.job = null;
-      this.lock({ holder: 'server', ttl: 0 });
     }
     if (wait !== null) await this.state.storage.setAlarm(Date.now() + wait);
   }
@@ -168,15 +165,5 @@ export class SyncStore {
       if (more || page.length < 50) break;
     }
     return { epoch: this.epoch, accepted, tooLarge, rows, rev, more };
-  }
-
-  /** One device at a time asks the AI. `fresh` means another device had the turn before. */
-  private lock({ holder, ttl }: { holder: string; ttl: number }) {
-    const [row] = this.sql.exec("SELECT v FROM info WHERE k = 'lock'").toArray();
-    const now = Date.now();
-    const held = row ? JSON.parse(row.v) as { holder: string; until: number } : null;
-    if (held && held.holder !== holder && held.until > now) return { acquired: false };
-    this.sql.exec("INSERT OR REPLACE INTO info VALUES ('lock', ?)", JSON.stringify({ holder, until: now + Math.min(ttl, 300_000) }));
-    return { acquired: true, fresh: held?.holder !== holder };
   }
 }
