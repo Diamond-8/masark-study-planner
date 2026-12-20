@@ -209,7 +209,7 @@ async function activateCards(topicId: string): Promise<void> {
 /** Replaces the AI cards of a lesson. The student's own and edited cards are kept. */
 export async function saveCards(lesson: Lesson, topic: Topic): Promise<void> {
   const d = await db();
-  const old = state.cards.filter((c) => !c.own && c.topicId === topic.id && c.mode === lesson.mode);
+  const old = state.cards.filter((c) => !c.own && c.topicId === topic.id);
   for (const c of old) await d.delete('cards', c.id);
   setState({ cards: state.cards.filter((c) => !old.includes(c)) });
   for (const c of cardsFromLesson(lesson, topic)) await save('cards', c);

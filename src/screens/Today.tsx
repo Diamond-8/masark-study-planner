@@ -9,6 +9,7 @@ import { useWide } from '../lib/desktop';
 import { request } from '../lib/generator';
 import { useT } from '../lib/i18n';
 import { HOSTED } from '../lib/platform';
+import { lessonKey } from '../lib/prompts';
 import { BREAK_MINUTES, examOf } from '../lib/planner';
 import { levelOf, pointsFor, streak, totalPoints } from '../lib/progress';
 import { outlooks } from '../lib/outlook';
@@ -41,10 +42,9 @@ export function Today({ selected }: { selected: string }) {
   const nextButton = nextDay && <button className="btn quiet" onClick={() => openDay(nextDay)}>{t.nextDay(nameOf(nextDay))}</button>;
   const finished = total > 0 && done === total && !load.left;
   const points = totalPoints(sessions, attempts, stats, settings.pointsReset);
-  const modeOf = new Map(subjects.map((s) => [s.id, s.mode]));
   // Hosted version: lessons are written on request, so offer today's in one tap.
   const missing = [...new Set(list.filter((s) => !s.doneAt && s.kind === 'learn').map((s) => s.topicIds[0]))]
-    .filter((id) => { const x = topics.find((k) => k.id === id); return x && !lessonIds.has(`${id}:${modeOf.get(x.subjectId)}`); });
+    .filter((id) => { const x = topics.find((k) => k.id === id); return x && !lessonIds.has(lessonKey(id)); });
   const level = levelOf(points);
   const run = streak(sessions, settings, now, [...attempts.map((a) => a.date), ...stats.map((s) => s.id)]);
   const isOff = settings.offWeekdays.includes(weekday(day)) || settings.offDates.includes(day);

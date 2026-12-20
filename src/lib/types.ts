@@ -1,5 +1,5 @@
 export type UiLang = 'ar' | 'en';
-/** Language the AI explains in. "mixed" = Arabic prose with English technical terms. */
+/** Which language to show. "mixed" = English with Arabic under it. Everything is stored in both. */
 export type ContentMode = 'ar' | 'en' | 'mixed';
 export type Theme = 'auto' | 'light' | 'dark';
 /** Local calendar day, YYYY-MM-DD. */
@@ -56,6 +56,8 @@ export interface StudyFile {
   error?: string;
   /** Whole-deck summary per language mode, so switching back costs nothing. */
   summaries: Partial<Record<ContentMode, string>>;
+  /** Summary in both languages; `summaries` is the older form. */
+  summaryBlocks?: DualText[];
   /** Picture slides that could not be read because the app was opened where images are not supported. */
   unread?: number;
   summaryError?: string;
@@ -96,21 +98,29 @@ export interface Topic {
   lessonError?: string;
   quizError?: string;
   /** The stored lesson has a known defect and should be written again in the background. */
+  /** No longer used. */
   refresh?: boolean;
 }
 
-export interface MemorizeItem { term: string; content: string; slides: number[] }
-export interface UnderstandItem { concept: string; why: string; slides: number[] }
+export interface MemorizeItem { term: string; content: string; slides: number[]; ar?: { term: string; content: string } }
+export interface UnderstandItem { concept: string; why: string; slides: number[]; ar?: { concept: string; why: string } }
+
+/** The same text in English and in Arabic. `ar` is empty for code, which needs no translation. */
+export interface DualText { en: string; ar: string }
 
 export interface Lesson {
-  /** `${topicId}:${mode}` */
+  /** `${topicId}:bi`. Lessons from before version 8 end in their language instead. */
   id: string;
   topicId: string;
   mode: ContentMode;
+  /** The explanation in both languages. Older lessons have only `explanation`. */
+  blocks?: DualText[];
   explanation: string;
   mustMemorize: MemorizeItem[];
   mustUnderstand: UnderstandItem[];
   summary: string[];
+  /** Arabic version of `summary`, same order. */
+  summaryAr?: string[];
   createdAt: number;
 }
 
@@ -141,6 +151,8 @@ export interface Card {
   own: boolean;
   front: string;
   back: string;
+  /** The same card in Arabic, when the AI wrote it in both languages. */
+  ar?: { front: string; back: string };
   slides: number[];
   /** Next review day, '' until the topic has been learned. */
   due: Day | '';
@@ -166,10 +178,12 @@ export interface Question {
   model: string;
   explanation: string;
   slides: number[];
+  /** The same question in Arabic, options in the same order. Missing in older quizzes. */
+  ar?: { question: string; options: string[]; model: string; explanation: string };
 }
 
 export interface Quiz {
-  /** Built by quizKey(): topic or file, language, and the format unless it is "mixed". */
+  /** Built by quizKey(): topic or file, and the format unless it is "mixed". */
   id: string;
   subjectId: string;
   mode: ContentMode;
@@ -183,6 +197,7 @@ export interface GivenAnswer {
   /** 0, 0.5 or 1. */
   score: number;
   feedback?: string;
+  feedbackAr?: string;
 }
 
 export interface Attempt {

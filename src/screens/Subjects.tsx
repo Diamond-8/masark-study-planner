@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { GeneratorBar } from '../components/GeneratorBar';
-import { RichText } from '../components/RichText';
+import { DualBlocks, LanguageChoice } from '../components/Dual';
 import { SlideViewer } from '../components/SlideViewer';
-import { Confirm, Empty, Header, Icon, Progress, Segmented, Sheet, toast } from '../components/ui';
+import { Confirm, Empty, Header, Icon, Progress, Segmented, Sheet } from '../components/ui';
 import { useFileDrop, useWide } from '../lib/desktop';
+import { isShown } from '../lib/cards';
 import { daysBetween, formatDay, today } from '../lib/dates';
 import { ExtractError } from '../lib/extract';
-import { allowFiles, kick, request, retryFile } from '../lib/generator';
+import { allowFiles, request, retryFile } from '../lib/generator';
 import { HOSTED } from '../lib/platform';
 import { useT } from '../lib/i18n';
 import { examOf } from '../lib/planner';
@@ -47,12 +48,12 @@ export function Subjects() {
 
 function QuizLanguage({ value, onChange }: { value: ContentMode; onChange: (m: ContentMode) => void }) {
   const { t } = useT();
-  return <div className="field"><span className="label">{t.quizLang}</span><Segmented label={t.quizLang} value={value} onChange={onChange} options={[{ value: 'mixed', label: t.mixed }, { value: 'ar', label: t.arabic }, { value: 'en', label: t.english }]} /></div>;
+  return <div className="field"><span className="label">{t.quizLang}</span><Segmented label={t.quizLang} value={value} onChange={onChange} options={[{ value: 'mixed', label: t.both }, { value: 'en', label: 'English' }, { value: 'ar', label: t.arabic }]} /></div>;
 }
 
 function ModePicker({ value, onChange }: { value: ContentMode; onChange: (m: ContentMode) => void }) {
   const { t } = useT();
-  const options: [ContentMode, string, string][] = [['mixed', t.mixed, t.mixedHint], ['ar', t.arabic, t.arabicHint], ['en', t.english, t.englishHint]];
+  const options: [ContentMode, string, string][] = [['mixed', t.both, t.mixedHint], ['en', t.english, t.englishHint], ['ar', t.arabic, t.arabicHint]];
   return (
     <fieldset className="choices"><legend>{t.explainLang}</legend>
       {options.map(([id, label, hint]) => (
@@ -157,8 +158,6 @@ function EditSubject({ subject, onClose }: { subject: Subject; onClose: () => vo
     e.preventDefault();
     await save('subjects', { ...draft, name: draft.name.trim() || subject.name });
     if (draft.examDate !== subject.examDate) await replan();
-    if (draft.mode !== subject.mode) { toast(HOSTED ? t.langChangedHosted : t.langChanged); }
-    kick();
     onClose();
   };
   if (confirm) return <Confirm text={t.deleteSubjectQ} action={t.deleteSubject} onClose={() => setConfirm(false)} onConfirm={() => { replace('subjects'); void removeSubject(subject.id); }} />;
@@ -198,7 +197,7 @@ export function SubjectPage({ id }: { id: string }) {
       <GeneratorBar />
       {mine.length > 0 && <div className="subject-tools">
         <button className="btn quiet" onClick={() => go(`mock/${id}`)}><Icon name="exam" size={20} />{t.mockExam}</button>
-        <button className="btn quiet" onClick={() => go(`deck/${id}`)}><Icon name="cards" size={20} />{t.cards} ({cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode)).length})</button>
+        <button className="btn quiet" onClick={() => go(`deck/${id}`)}><Icon name="cards" size={20} />{t.cards} ({cards.filter((c) => c.subjectId === id && isShown(c, subject.mode)).length})</button>
       </div>}
     </>
   );
@@ -247,12 +246,13 @@ export function FilePage({ id }: { id: string }) {
   const file = files.find((f) => f.id === id);
   const subject = subjects.find((s) => s.id === file?.subjectId);
   if (!file || !subject) return <main><Header title={t.deckSummary} onBack={() => goBack('subjects')} /></main>;
-  const text = file.summaries[subject.mode];
+  const older = file.summaries[subject.mode] ?? file.summaries.mixed ?? file.summaries.ar ?? file.summaries.en;
+  const blocks = file.summaryBlocks ?? (older ? [{ en: older, ar: '' }] : null);
   return (
     <main>
       <Header title={file.name} onBack={() => goBack(`subject/${subject.id}`)} />
       <h2 className="page-sub">{t.deckSummary}</h2>
-      {text ? <><RichText text={text} mode={subject.mode} onSlide={setSlide} /><p className="muted small note">{t.aiNote}</p></>
+      {blocks ? <><LanguageChoice label={t.explainLang} value={subject.mode} onChange={(mode) => void save('subjects', { ...subject, mode })} /><DualBlocks blocks={blocks} view={subject.mode} onSlide={setSlide} /><p className="muted small note">{t.aiNote}</p></>
         : file.summaryError ? <Empty title={t.errors[file.summaryError]} text=""><button className="btn" onClick={() => void request('summary', file.id)}>{t.retry}</button></Empty>
         : HOSTED ? <><GeneratorBar />{!(generator.running && generator.kind === 'summary') && <Empty title={t.summaryNone} text={t.usesClaude}><button className="btn" onClick={() => void request('summary', file.id)}>{t.writeSummary}</button></Empty>}</>
         : <><GeneratorBar /><p className="muted">{t.summaryWaiting}</p></>}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GeneratorBar } from '../components/GeneratorBar';
-import { Inline } from '../components/Inline';
-import { SlideRef, textDir } from '../components/RichText';
+import { DualLine, LanguageChoice } from '../components/Dual';
+import { SlideRef } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Progress, toast } from '../components/ui';
 import { generateJson } from '../lib/ai';
@@ -22,24 +22,33 @@ const MOCK_LENGTH = 30;
 const CLASSIC_MOCK_LENGTH = 10;
 
 /** Grades any number of short answers in one request. */
-const gradeAll = async (items: { q: Question; text: string }[], mode: ContentMode) =>
-  grading.parse(await generateJson(getState().settings.accessCode, grading.system(mode),
+const gradeAll = async (items: { q: Question; text: string }[]) =>
+  grading.parse(await generateJson(getState().settings.accessCode, grading.system,
     [{ text: items.map(({ q, text }, i) => `### Answer ${i + 1}\nQuestion: ${q.question}\nModel answer: ${q.model}\nStudent's answer: """${text.slice(0, 4000)}"""`).join('\n\n') }], grading.schema), items.length);
 
-const choicesOf = (q: Question, t: { true_: string; false_: string }) => (q.type === 'tf' ? [t.true_, t.false_] : q.options);
+const TRUE_FALSE = [{ en: 'True', ar: 'صحيح' }, { en: 'False', ar: 'خطأ' }];
+const choicesOf = (q: Question): { en: string; ar?: string }[] => (q.type === 'tf' ? TRUE_FALSE : q.options.map((en, i) => ({ en, ar: q.ar?.options[i] })));
+
+/** The language of the questions can be changed at any moment, also in the middle of a quiz. */
+function QuizLanguage({ subjectId }: { subjectId: string }) {
+  const { t } = useT();
+  const subject = useStore().subjects.find((s) => s.id === subjectId);
+  return subject ? <LanguageChoice label={t.quizLang} value={subject.quizMode} onChange={(quizMode) => void save('subjects', { ...subject, quizMode })} /> : null;
+}
 
 /** Verdict, right answer and explanation for one answered question. */
-function Feedback({ a, mode, onSlide }: { a: GivenAnswer; mode: ContentMode; onSlide: (q: Question, n: number) => void }) {
+function Feedback({ a, view, onSlide }: { a: GivenAnswer; view: ContentMode; onSlide: (q: Question, n: number) => void }) {
   const { t } = useT();
   const q = a.question;
   const [label, tone] = a.score === 1 ? [t.right, 'good'] : a.score > 0 ? [t.partly, 'half'] : [t.wrong, 'bad'];
   return (
     <div className="feedback" role="status">
       <strong className={tone}>{label}</strong>
-      <div className="prose" dir={textDir(q.explanation, mode)}>
-        {a.feedback && <p><Inline text={a.feedback} /></p>}
-        {q.type === 'short' && <p><strong>{t.modelAnswer}: </strong><Inline text={q.model} /></p>}
-        <p><Inline text={q.explanation} />{q.slides.map((n) => <SlideRef key={n} n={n} onOpen={(x) => onSlide(q, x)} />)}</p>
+      <div className="prose">
+        {a.feedback && <DualLine en={a.feedback} ar={a.feedbackAr} view={view} />}
+        {q.type === 'short' && <><strong>{t.modelAnswer}</strong><DualLine en={q.model} ar={q.ar?.model} view={view} /></>}
+        <DualLine en={q.explanation} ar={q.ar?.explanation} view={view} />
+        {q.slides.length > 0 && <span className="refs">{q.slides.map((n) => <SlideRef key={n} n={n} onOpen={(x) => onSlide(q, x)} />)}</span>}
       </div>
     </div>
   );
@@ -61,6 +70,7 @@ interface RunnerProps {
 function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: RunnerProps) {
   const { t } = useT();
   const exam = kind === 'mock';
+  const view = useStore().subjects.find((s) => s.id === subjectId)?.quizMode ?? mode;
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState<Record<string, GivenAnswer>>({});
   const [drafts, setDrafts] = useState<Record<string, number | string>>({});
@@ -84,7 +94,7 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
     setBusy(true);
     const given = (x: Question) => drafts[x.id] ?? '';
     const written = questions.filter((x) => x.type === 'short' && String(given(x)).trim());
-    const grades = written.length ? await gradeAll(written.map((x) => ({ q: x, text: String(given(x)) })), mode).catch(() => null) : [];
+    const grades = written.length ? await gradeAll(written.map((x) => ({ q: x, text: String(given(x)) }))).catch(() => null) : [];
     if (!grades) toast(t.ungraded);
     await finish(questions
       // Written answers that could not be graded are left out, not counted as wrong.
@@ -97,7 +107,7 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
 
   const checkShort = async () => {
     setBusy(true);
-    try { set({ question: q, given: String(draft), ...(await gradeAll([{ q, text: String(draft) }], mode))[0] }); } catch { setSelfGrade(true); }
+    try { set({ question: q, given: String(draft), ...(await gradeAll([{ q, text: String(draft) }]))[0] }); } catch { setSelfGrade(true); }
     setBusy(false);
   };
   const next = () => { setSelfGrade(false); if (last) void finish(questions.map((x) => answers[x.id] ?? { question: x, given: '', score: 0 })); else { setI(i + 1); window.scrollTo(0, 0); } };
@@ -112,7 +122,7 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
       return true;
     }
     const n = Number(key) - 1;
-    if (q.type === 'short' || (!exam && answer) || !(n >= 0 && n < choicesOf(q, t).length)) return false;
+    if (q.type === 'short' || (!exam && answer) || !(n >= 0 && n < choicesOf(q).length)) return false;
     choose(n);
     return true;
   });
@@ -122,14 +132,15 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
       <Header title={title} onBack={() => (Object.keys(answers).length || Object.keys(drafts).length ? setLeaving(true) : onLeave())} />
       <Progress value={(i + (answer ? 1 : 0)) / questions.length} label={title} />
       <p className="muted small">{t.questionOf(i + 1, questions.length)}</p>
-      <h2 className="question" dir={textDir(q.question, mode)}><Inline text={q.question} /></h2>
+      <QuizLanguage subjectId={subjectId} />
+      <h2 className="question"><DualLine en={q.question} ar={q.ar?.question} view={view} /></h2>
 
       {q.type !== 'short' ? (
         <div className="options">
-          {choicesOf(q, t).map((o, n) => (
-            <button key={n} dir={q.type === 'tf' ? undefined : textDir(o, mode)} disabled={!exam && !!answer} aria-pressed={exam ? draft === n : answer?.given === n}
+          {choicesOf(q).map((o, n) => (
+            <button key={n} disabled={!exam && !!answer} aria-pressed={exam ? draft === n : answer?.given === n}
               className={answer ? (n === q.answer ? 'is-right' : n === answer.given ? 'is-wrong' : '') : draft === n ? 'picked' : ''}
-              onClick={(e) => { e.currentTarget.blur(); choose(n); }}><kbd>{n + 1}</kbd><Inline text={o} /></button>
+              onClick={(e) => { e.currentTarget.blur(); choose(n); }}><DualLine {...o} view={view} /><kbd>{n + 1}</kbd></button>
           ))}
         </div>
       ) : (
@@ -144,17 +155,17 @@ function Runner({ title, questions, mode, subjectId, topicId, kind, onLeave }: R
         </div>
       )}
       {selfGrade && !answer && (
-        <div className="feedback"><p>{t.selfGrade}</p><div className="prose" dir={textDir(q.model, mode)}><p><Inline text={q.model} /></p></div>
+        <div className="feedback"><p>{t.selfGrade}</p><div className="prose"><DualLine en={q.model} ar={q.ar?.model} view={view} /></div>
           <div className="quiz-nav">{([[1, t.right], [0.5, t.partly], [0, t.wrong]] as const).map(([score, label]) => <button key={score} className="btn quiet" onClick={() => set({ question: q, given: String(draft), score })}>{label}</button>)}</div></div>
       )}
-      {!exam && answer && <><Feedback a={answer} mode={mode} onSlide={show} /><button className="btn wide" onClick={next}>{last ? t.seeResult : t.nextQuestion}</button></>}
+      {!exam && answer && <><Feedback a={answer} view={view} onSlide={show} /><button className="btn wide" onClick={next}>{last ? t.seeResult : t.nextQuestion}</button></>}
       {exam && (
         <div className="quiz-nav">
           <button className="btn quiet" disabled={i === 0 || busy} onClick={() => setI(i - 1)}>{t.previous}</button>
           {last ? <button className="btn" disabled={busy} onClick={() => void submitExam()}>{busy ? t.checking : t.finishExam}</button> : <button className="btn" onClick={() => { setI(i + 1); window.scrollTo(0, 0); }}>{t.nextQuestion}</button>}
         </div>
       )}
-      {q.type !== 'short' && <p className="keys muted small">{answer || (exam && draft !== undefined && !last) ? t.keysNext : t.keysChoose(choicesOf(q, t).length)}</p>}
+      {q.type !== 'short' && <p className="keys muted small">{answer || (exam && draft !== undefined && !last) ? t.keysNext : t.keysChoose(choicesOf(q).length)}</p>}
       {viewer}
       {leaving && <Confirm text={t.leaveQuizQ} action={t.leave} onClose={() => setLeaving(false)} onConfirm={onLeave} />}
     </main>
@@ -229,6 +240,7 @@ export function QuizPage({ id }: { id: string }) {
       {waiting ? <><Empty title={writing ? t.quizWriting : t.quizWaiting} text={t.quizOpens} /><GeneratorBar /></> : (
         <>
           <FormatPicker subject={subject} />
+          <p className="label">{t.quizLang}</p><QuizLanguage subjectId={subject.id} />
           {topic.quizError && !ready && started && <p className="error" role="alert">{t.quizFailed}: {t.errors[topic.quizError] ?? ''}</p>}
           <button className="btn wide" disabled={!subject.quizFormat} onClick={begin}>{ready ? t.startQuiz : t.writeAndStart}</button>
           {!ready && subject.quizFormat && HOSTED && <p className="muted small">{t.usesClaude}</p>}
@@ -270,6 +282,7 @@ export function MockPage({ id }: { id: string }) {
       <p>{t.mockIntro}</p>
       <br />
       <FormatPicker subject={subject} />
+      <p className="label">{t.quizLang}</p><QuizLanguage subjectId={id} />
       <br />
       {subject.quizFormat && mine.length > 0 && <><Progress value={ready.length / mine.length} label={t.mockExam} /><p className="muted small">{t.mockReady(ready.length, mine.length)}</p></>}
       {failed.map((f) => <p className="error" key={f.id}><bdi>{f.name}</bdi>: {t.errors[f.mockError!]}</p>)}
@@ -288,6 +301,7 @@ export function AttemptPage({ id }: { id: string }) {
   const { show, viewer } = useSlides();
   const a = attempts.find((x) => x.id === id);
   if (!a) return <main><Header title={t.result} onBack={() => goBack('subjects')} /></main>;
+  const view = subjects.find((s) => s.id === a.subjectId)?.quizMode ?? a.mode;
   const back = () => goBack(a.topicId ? `topic/${a.topicId}` : `mock/${a.subjectId}`);
   const wrong = a.answers.filter((x) => x.score < 1).map((x) => x.question);
   const title = topics.find((x) => x.id === a.topicId)?.title ?? `${t.mockExam}: ${subjects.find((s) => s.id === a.subjectId)?.name ?? ''}`;
@@ -301,12 +315,13 @@ export function AttemptPage({ id }: { id: string }) {
       {weak.length ? <section className="notice"><p>{t.weakNow}</p><ul className="weak-list">{weak.map((x) => <li key={x!.id}><bdi>{x!.title}</bdi></li>)}</ul></section> : <p>{wrong.length ? t.keepGoing : t.allGood}</p>}
       {wrong.length > 0 && <button className="btn wide" onClick={() => setRetrying(true)}>{t.retryWrong} ({wrong.length})</button>}
       <h2 className="deck-topic">{t.answersReview}</h2>
+      <QuizLanguage subjectId={a.subjectId} />
       <ol className="answers">{a.answers.map((x) => (
         <li key={x.question.id}>
-          <p className="question" dir={textDir(x.question.question, a.mode)}><Inline text={x.question.question} /></p>
-          <p><span className="muted">{t.yourAnswer}: </span><bdi>{x.given === '' ? t.noAnswer : typeof x.given === 'number' ? choicesOf(x.question, t)[x.given] : x.given}</bdi></p>
-          {x.question.type !== 'short' && x.score < 1 && <p><span className="muted">{t.correctIs}: </span><bdi>{choicesOf(x.question, t)[x.question.answer]}</bdi></p>}
-          <Feedback a={x} mode={a.mode} onSlide={show} />
+          <p className="question"><DualLine en={x.question.question} ar={x.question.ar?.question} view={view} /></p>
+          <div className="given"><span className="muted">{t.yourAnswer}</span>{x.given === '' ? <span>{t.noAnswer}</span> : typeof x.given === 'number' ? <DualLine {...choicesOf(x.question)[x.given]} view={view} /> : <span dir="auto">{x.given}</span>}</div>
+          {x.question.type !== 'short' && x.score < 1 && <div className="given"><span className="muted">{t.correctIs}</span><DualLine {...choicesOf(x.question)[x.question.answer]} view={view} /></div>}
+          <Feedback a={x} view={view} onSlide={show} />
         </li>
       ))}</ol>
       {viewer}

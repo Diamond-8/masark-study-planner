@@ -9,12 +9,12 @@ const FRESH = { due: '' as const, interval: 0, ease: 2.3, reps: 0, lastOn: '' as
 
 /** Cards need no extra AI request: the lesson already holds what to memorise and understand. */
 export function cardsFromLesson(lesson: Lesson, topic: Topic): Card[] {
-  const make = (kind: string, i: number, front: string, back: string, slides: number[]): Card => ({
-    id: `${lesson.id}:${kind}${i}`, subjectId: topic.subjectId, topicId: topic.id, mode: lesson.mode, own: false, front, back, slides, ...FRESH,
+  const make = (kind: string, i: number, front: string, back: string, slides: number[], ar?: Card['ar']): Card => ({
+    id: `${lesson.id}:${kind}${i}`, subjectId: topic.subjectId, topicId: topic.id, mode: lesson.mode, own: false, front, back, slides, ...(ar && { ar }), ...FRESH,
   });
   return [
-    ...lesson.mustMemorize.map((m, i) => make('m', i, m.term, m.content, m.slides)),
-    ...lesson.mustUnderstand.map((u, i) => make('u', i, u.concept, u.why, u.slides)),
+    ...lesson.mustMemorize.map((m, i) => make('m', i, m.term, m.content, m.slides, m.ar && { front: m.ar.term, back: m.ar.content })),
+    ...lesson.mustUnderstand.map((u, i) => make('u', i, u.concept, u.why, u.slides, u.ar && { front: u.ar.concept, back: u.ar.why })),
   ];
 }
 
@@ -37,9 +37,10 @@ export function rate(card: Card, rating: Rating, today: Day, exam: Day | ''): Ca
   return { ...card, interval, ease, reps: card.reps + 1, lastOn: today, due: addDays(today, Math.round(interval)) };
 }
 
-/** Cards that belong to the subject's current language, plus the student's own. */
+/** Cards in both languages, the student's own, and older cards in the subject's language. */
+export const isShown = (c: Card, mode: ContentMode | undefined): boolean => c.own || !!c.ar || c.mode === mode;
 export const visible = (cards: Card[], modes: Map<string, ContentMode>): Card[] =>
-  cards.filter((c) => c.own || modes.get(c.subjectId) === c.mode);
+  cards.filter((c) => isShown(c, modes.get(c.subjectId)));
 
 export const dueCards = (cards: Card[], today: Day): Card[] =>
   cards.filter((c) => c.due && c.due <= today).sort((a, b) => a.due.localeCompare(b.due) || a.ease - b.ease);

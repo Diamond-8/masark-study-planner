@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Inline } from '../components/Inline';
-import { SlideRef, textDir } from '../components/RichText';
+import { DualLine } from '../components/Dual';
+import { SlideRef } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
 import { Confirm, Empty, Header, Icon, Progress, Sheet } from '../components/ui';
-import { dueCards, newCard, rate, visible } from '../lib/cards';
+import { dueCards, isShown, newCard, rate, visible } from '../lib/cards';
 import { useKeys } from '../lib/desktop';
 import { daysBetween, today } from '../lib/dates';
 import { useT } from '../lib/i18n';
@@ -76,8 +76,8 @@ export function CardsPage({ topicId }: { topicId: string }) {
       <br />
       <button className={turned ? 'flip turned' : 'flip'} onClick={(e) => { e.currentTarget.blur(); setTurned(!turned); }} aria-label={t.flip}>
         <span className="flip-inner">
-          <span className="face front" dir={textDir(card.front, subject.mode)} aria-hidden={turned}><span><Inline text={card.front} /></span><span className="face-hint">{t.flip}</span></span>
-          <span className="face back" dir={textDir(card.back, subject.mode)} aria-hidden={!turned}><span><Inline text={card.back} /></span></span>
+          <span className="face front" aria-hidden={turned}><DualLine en={card.front} ar={card.ar?.front} view={subject.mode} /><span className="face-hint">{t.flip}</span></span>
+          <span className="face back" aria-hidden={!turned}><DualLine en={card.back} ar={card.ar?.back} view={subject.mode} /></span>
         </span>
       </button>
       <div className="rating-area">
@@ -99,12 +99,13 @@ function CardForm({ subject, card, onClose }: { subject: Subject; card: Card | n
   const [topicId, setTopicId] = useState(card?.topicId ?? mine[0]?.id ?? '');
   const [front, setFront] = useState(card?.front ?? '');
   const [back, setBack] = useState(card?.back ?? '');
+  const [ar, setAr] = useState(card?.ar);
   const [deleting, setDeleting] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const topic = mine.find((x) => x.id === topicId);
     if (!topic) return;
-    if (card) await save('cards', { ...card, front: front.trim(), back: back.trim(), topicId, own: true });
+    if (card) await save('cards', { ...card, front: front.trim(), back: back.trim(), ...(ar && { ar: { front: ar.front.trim(), back: ar.back.trim() } }), topicId, own: true });
     else await save('cards', { ...newCard(topic, subject.mode, front.trim(), back.trim()), due: topic.doneOn ? today() : '' });
     onClose();
   };
@@ -113,7 +114,9 @@ function CardForm({ subject, card, onClose }: { subject: Subject; card: Card | n
     <Sheet title={card ? t.editCard : t.addCard} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <label className="field"><span className="label">{t.front}</span><textarea value={front} onChange={(e) => setFront(e.target.value)} required dir="auto" /></label>
+        {ar && <label className="field"><span className="label">{t.front} ({t.arabic})</span><textarea value={ar.front} onChange={(e) => setAr({ ...ar, front: e.target.value })} dir="rtl" /></label>}
         <label className="field"><span className="label">{t.backSide}</span><textarea value={back} onChange={(e) => setBack(e.target.value)} required dir="auto" /></label>
+        {ar && <label className="field"><span className="label">{t.backSide} ({t.arabic})</span><textarea value={ar.back} onChange={(e) => setAr({ ...ar, back: e.target.value })} dir="rtl" /></label>}
         <label className="field"><span className="label">{t.topic}</span><select value={topicId} onChange={(e) => setTopicId(e.target.value)}>{mine.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>
         <button className="btn wide" disabled={!front.trim() || !back.trim()}>{t.save}</button>
         {card && <button type="button" className="text-btn danger-text" onClick={() => setDeleting(true)}>{t.deleteCard}</button>}
@@ -128,7 +131,7 @@ export function DeckPage({ id }: { id: string }) {
   const [editing, setEditing] = useState<Card | 'new' | null>(null);
   const subject = subjects.find((s) => s.id === id);
   if (!subject) return <main><Header title={t.cards} onBack={() => goBack('subjects')} /></main>;
-  const mine = cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode));
+  const mine = cards.filter((c) => c.subjectId === id && isShown(c, subject.mode));
   return (
     <main className="wide">
       <Header title={`${t.cards}: ${subject.name}`} onBack={() => goBack(`subject/${id}`)} action={<button className="icon-btn" aria-label={t.addCard} onClick={() => setEditing('new')}><Icon name="plus" /></button>} />
@@ -138,7 +141,7 @@ export function DeckPage({ id }: { id: string }) {
           <h2 className="deck-topic" dir="auto">{x.title}</h2>
           <button className="text-btn" onClick={() => go(`cards/${x.id}`)}>{t.practice}</button>
           <ul className="card-list">{mine.filter((c) => c.topicId === x.id).map((c) => (
-            <li key={c.id}><button onClick={() => setEditing(c)} aria-label={`${t.editCard}: ${c.front}`}><strong dir="auto"><Inline text={c.front} /></strong><span className="muted" dir="auto"><Inline text={c.back} /></span></button></li>
+            <li key={c.id}><button onClick={() => setEditing(c)} aria-label={`${t.editCard}: ${c.front}`}><strong><DualLine en={c.front} ar={c.ar?.front} view={subject.mode} /></strong><span className="muted"><DualLine en={c.back} ar={c.ar?.back} view={subject.mode} /></span></button></li>
           ))}</ul>
         </section>
       ))}

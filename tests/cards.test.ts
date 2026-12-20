@@ -66,24 +66,28 @@ describe('weak topics', () => {
 });
 
 describe('quiz validation', () => {
-  const q = (o: object) => ({ type: 'mcq', question: 'q', options: ['a', 'b', 'c', 'd'], answer: 2, model: '', explanation: 'e', slides: [3, 99], ...o });
+  const base = { type: 'mcq', question: 'What does the scheduler do?', questionAr: 'ماذا يفعل المجدول؟', options: ['a', 'b', 'c', 'd'], answer: 2, model: '', modelAr: '', explanation: 'It picks a process.', explanationAr: 'يختار عملية لتنفيذها.', slides: [3, 99] };
+  const q = (o: { options?: string[]; [k: string]: unknown }) => ({ ...base, ...o, optionsAr: (o.options ?? base.options).map((x) => `${x}-ع`) });
   it('keeps the right option after shuffling and drops broken questions', () => {
-    const out = quiz.parse({ questions: [q({}), q({ answer: 9 }), q({ options: ['a', 'a', 'b'] }), q({ type: 'tf', options: [], answer: 1 }), q({ type: 'tf', answer: 4 }), q({ type: 'short', model: 'm' }), q({ type: 'short' })] }, 1, 10, () => 't');
+    const out = quiz.parse({ questions: [q({}), q({ answer: 9 }), q({ options: ['a', 'a', 'b'] }), q({ type: 'tf', options: [], answer: 1 }), q({ type: 'tf', answer: 4 }), q({ type: 'short', model: 'm', modelAr: 'ن' }), q({ type: 'short' })] }, 1, 10, () => 't');
     expect(out.map((x) => x.type)).toEqual(['mcq', 'tf', 'short']);
     expect(out[0].options[out[0].answer]).toBe('c');
     expect(out[0].slides).toEqual([3]);
+    // The Arabic options keep the order of the English ones.
+    expect(out[0].ar!.options).toEqual(out[0].options.map((x) => `${x}-ع`));
+    expect(() => quiz.parse({ questions: [1, 2, 3].map(() => ({ ...q({}), questionAr: '' })) }, 1, 10, () => 't')).toThrow();
   });
   it('keeps only the types of the chosen format', () => {
-    const list = { questions: [q({}), q({ options: ['e', 'f', 'g'] , answer: 0 }), q({ options: ['h', 'i', 'j'], answer: 1 }), ...[1, 2, 3].map(() => q({ type: 'short', model: 'm' })), q({ type: 'tf', answer: 0 })] };
+    const list = { questions: [q({}), q({ options: ['e', 'f', 'g'] , answer: 0 }), q({ options: ['h', 'i', 'j'], answer: 1 }), ...[1, 2, 3].map(() => q({ type: 'short', model: 'm', modelAr: 'ن' })), q({ type: 'tf', answer: 0 })] };
     expect(new Set(quiz.parse(list, 1, 10, () => 't', 'mcq').map((x) => x.type))).toEqual(new Set(['mcq']));
     expect(new Set(quiz.parse(list, 1, 10, () => 't', 'classic').map((x) => x.type))).toEqual(new Set(['short']));
     expect(quiz.parse(list, 1, 10, () => 't', 'auto').length).toBe(7);
   });
-  it('stores every format apart and keeps quizzes made before formats existed', () => {
+  it('stores every format apart and both languages together', () => {
     const s = { quizMode: 'mixed' } as never as Parameters<typeof quizKey>[0];
-    expect(quizKey(s, 't', 'topic')).toBe('t:mixed');
-    expect(quizKey({ ...s, quizFormat: 'mixed' }, 'f', 'mock')).toBe('mock-f:mixed');
-    expect(quizKey({ ...s, quizFormat: 'mcq' }, 't', 'topic')).toBe('t:mixed:mcq');
+    expect(quizKey(s, 't', 'topic')).toBe('t:bi');
+    expect(quizKey({ ...s, quizMode: 'en', quizFormat: 'mixed' }, 'f', 'mock')).toBe('mock-f:bi');
+    expect(quizKey({ ...s, quizFormat: 'mcq' }, 't', 'topic')).toBe('t:bi:mcq');
   });
   it('rejects incomplete grading', () => {
     expect(grading.parse({ grades: [{ n: 1, score: 0.5, feedback: 'ok' }] }, 1)[0].score).toBe(0.5);

@@ -47,7 +47,7 @@ export function merge(store: string, mine: any, theirs: any): any {
     case 'stats': return { ...theirs, cards: Math.max((mine as DayStats).cards, (theirs as DayStats).cards) };
     case 'files': {
       const [m, t] = [mine as StudyFile, theirs as StudyFile];
-      return { ...(m.status === 'ready' && t.status !== 'ready' ? m : t), summaries: { ...m.summaries, ...t.summaries } };
+      return { ...(m.status === 'ready' && t.status !== 'ready' ? m : t), summaries: { ...m.summaries, ...t.summaries }, summaryBlocks: t.summaryBlocks ?? m.summaryBlocks };
     }
     case 'subjects': return mine as Subject;
     case 'settings': {

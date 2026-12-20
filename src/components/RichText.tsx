@@ -9,8 +9,6 @@ import remarkGfm from 'remark-gfm';
 import { useT } from '../lib/i18n';
 import type { ContentMode } from '../lib/types';
 
-export const directionOf = (mode: ContentMode) => (mode === 'en' ? 'ltr' : 'rtl');
-
 // A Latin word with attached symbols, then any further Latin words or numbers.
 const LATIN = /[A-Za-z][A-Za-z0-9]*(?:[+#]+|[._/'’&-][A-Za-z0-9]+|\([^()\u0600-\u06FF]*\))*(?:[ ](?:[A-Za-z0-9]+(?:[+#]+|[._/'’&-][A-Za-z0-9]+)*|[-–/&=+×<>≤≥](?=[ ][A-Za-z0-9])))*/g;
 
@@ -76,7 +74,7 @@ export function SlideRef({ n, label, onOpen }: { n: number; label?: string; onOp
 export function RichText({ text, mode, onSlide }: { text: string; mode: ContentMode; onSlide: (n: number) => void }) {
   const { t } = useT();
   return (
-    <div className="prose" dir={textDir(text, mode)} lang={mode === 'en' ? 'en' : 'ar'}>
+    <div className="prose" dir={textDir(text, mode)} lang={textDir(text, mode) === 'ltr' ? 'en' : 'ar'}>
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { splitInlineList, textDir, tidy } from '../src/components/RichText';
-import { lessonInWrongLanguage } from '../src/lib/prompts';
+import { pick, withoutEcho } from '../src/components/Dual';
 
 it('repairs a forgotten steps label and punctuation after references', () => {
   expect(tidy('حالات:\n\nsteps\n\n1. أ')).not.toContain('steps');
@@ -15,9 +15,15 @@ it('shows pure English left to right', () => {
   expect(textDir('What is Dispatch latency?', 'mixed')).toBe('ltr');
   expect(textDir('ما هو الـ Dispatch latency؟', 'mixed')).toBe('rtl');
 });
-it('detects English memory items inside an Arabic lesson', () => {
-  const l = { mode: 'mixed' as const, explanation: 'شرح '.repeat(40), mustMemorize: [{ term: 'What is Turnaround time?', content: 'x', slides: [] }], mustUnderstand: [] };
-  expect(lessonInWrongLanguage(l)).toBe(true);
-  expect(lessonInWrongLanguage({ ...l, mustMemorize: [{ term: 'ما هو الـ Turnaround time؟', content: 'x', slides: [] }] })).toBe(false);
-  expect(lessonInWrongLanguage({ ...l, mustMemorize: [] })).toBe(false);
+it('shows both languages, one of them, or older text as it is', () => {
+  const x = { en: 'Process', ar: 'عملية' };
+  expect(pick(x, 'mixed')).toEqual({ first: 'Process', second: 'عملية' });
+  expect(pick(x, 'en')).toEqual({ first: 'Process', second: '' });
+  expect(pick(x, 'ar')).toEqual({ first: 'عملية', second: '' });
+  expect(pick({ en: 'x = 1', ar: '' }, 'ar').first).toBe('x = 1');
+  expect(pick({ en: '42', ar: '42' }, 'mixed').second).toBe('');
+});
+it('does not repeat the English term right under itself', () => {
+  expect(withoutEcho('عدم الانتزاع (No preemption)', 'No preemption')).toBe('عدم الانتزاع');
+  expect(withoutEcho('الجمود (Deadlock) حالة انتظار', 'A deadlock is waiting')).toBe('الجمود (Deadlock) حالة انتظار');
 });

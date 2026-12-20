@@ -7,7 +7,7 @@ import { db, getSlides } from './db';
 import { holdQueue } from './cloud';
 import { endTurn, takeTurn } from './sync';
 import { HOSTED, imagesPerRequest } from './platform';
-import { analysis, deckSummary, formatSlides, languageReminder, lesson, lessonInWrongLanguage, ocr, quiz, quizKey, wrongLanguage } from './prompts';
+import { analysis, deckSummary, formatSlides, languageReminder, lesson, lessonKey, ocr, quiz, quizKey } from './prompts';
 import { getState, replan, save, saveCards, setState, type GeneratorState } from './store';
 import type { StudyFile, Subject, Topic } from './types';
 
@@ -49,7 +49,7 @@ export function nextJob(): Job | null {
     .sort((a, b) => (when.get(a.id) ?? '9').localeCompare(when.get(b.id) ?? '9') || a.order - b.order);
   const build = (kind: 'lesson' | 'quiz', topic: Topic): Job =>
     ({ kind, topic, file: files.find((f) => f.id === topic.fileId)!, subject: subjectOf(topic.subjectId)! });
-  const noLesson = (t: Topic) => !t.lessonError && (!!t.refresh || !lessonIds.has(`${t.id}:${subjectOf(t.subjectId)!.mode}`));
+  const noLesson = (t: Topic) => !t.lessonError && !lessonIds.has(lessonKey(t.id));
   const noQuiz = (t: Topic) => !t.quizError && !quizIds.has(quizKey(subjectOf(t.subjectId)!, t.id, 'topic'));
   // Anything opened right now goes before the background work.
   const now = inOrder.find((t) => noLesson(t) && requested.has(`lesson:${t.id}`));
@@ -70,7 +70,7 @@ export function nextJob(): Job | null {
   }
   for (const file of files) {
     const subject = subjectOf(file.subjectId);
-    if (subject && file.status === 'ready' && !file.summaryError && !file.summaries[subject.mode] && wanted(`summary:${file.id}`)) return { kind: 'summary', file, subject };
+    if (subject && file.status === 'ready' && !file.summaryError && !file.summaryBlocks && wanted(`summary:${file.id}`)) return { kind: 'summary', file, subject };
   }
   return null;
 }
@@ -111,7 +111,7 @@ async function run(job: Job): Promise<void> {
 
   if (job.kind === 'analyze') {
     const slides = await getSlides(file.id);
-    const raw = await generateJson(code, analysis.system(subject.mode),
+    const raw = await generateJson(code, analysis.system,
       [{ text: `Lecture "${file.name}", ${slides.length} slides.\n\n${formatSlides(slides, 1500)}` }], analysis.schema);
     const drafts = analysis.parse(raw, slides.length);
     const now = currentFile(file.id);
@@ -128,13 +128,12 @@ async function run(job: Job): Promise<void> {
   if (job.kind === 'lesson') {
     const { topic } = job;
     const slides = await getSlides(file.id, topic.from, topic.to);
-    const raw = await generateJson(code, lesson.system(subject.mode),
-      [{ text: `Course: ${subject.name}\nTopic: ${topic.title}\n\n${formatSlides(slides, 5000)}${languageReminder(subject.mode)}` }], lesson.schema, true);
-    const result = lesson.parse(raw, topic, subject.mode);
+    const raw = await generateJson(code, lesson.system,
+      [{ text: `Course: ${subject.name}\nTopic: ${topic.title}\n\n${formatSlides(slides, 5000)}${languageReminder}` }], lesson.schema, true);
+    const result = lesson.parse(raw, topic);
     const current = getState().topics.find((t) => t.id === topic.id);
     if (!current) return;
     await d.put('lessons', result);
-    if (current.refresh) await save('topics', { ...current, refresh: undefined });
     setState({ lessonIds: new Set([...getState().lessonIds, result.id]) });
     await saveCards(result, getState().topics.find((t) => t.id === topic.id)!);
     return;
@@ -144,10 +143,9 @@ async function run(job: Job): Promise<void> {
     const topic = job.kind === 'quiz' ? job.topic : null;
     const [from, to] = topic ? [topic.from, topic.to] : [1, file.slideCount];
     const inFile = getState().topics.filter((t) => t.fileId === file.id).sort((a, b) => a.from - b.from);
-    const raw = await generateJson(code, quiz.system(subject.quizMode, topic ? 'topic' : 'mock', subject.quizFormat ?? 'mixed'),
-      [{ text: `Course: ${subject.name}\n${topic ? `Topic: ${topic.title}` : `Lecture: ${file.name}`}\n\n${formatSlides(await getSlides(file.id, from, to), topic ? 5000 : 2500)}${languageReminder(subject.quizMode)}` }], quiz.schema);
+    const raw = await generateJson(code, quiz.system(topic ? 'topic' : 'mock', subject.quizFormat ?? 'mixed'),
+      [{ text: `Course: ${subject.name}\n${topic ? `Topic: ${topic.title}` : `Lecture: ${file.name}`}\n\n${formatSlides(await getSlides(file.id, from, to), topic ? 5000 : 2500)}${languageReminder}` }], quiz.schema);
     const questions = quiz.parse(raw, from, to, (n) => topic?.id ?? inFile.find((t) => n >= t.from && n <= t.to)?.id ?? inFile[0].id, subject.quizFormat);
-    if (wrongLanguage(questions.map((q) => `${q.question} ${q.explanation}`).join(' '), subject.quizMode)) throw new AiError('bad_output');
     if (!currentFile(file.id)) return;
     const id = quizKey(subject, topic?.id ?? file.id, topic ? 'topic' : 'mock');
     await d.put('quizzes', { id, subjectId: subject.id, mode: subject.quizMode, questions });
@@ -156,11 +154,11 @@ async function run(job: Job): Promise<void> {
   }
 
   const slides = await getSlides(file.id);
-  const raw = await generateJson(code, deckSummary.system(subject.mode),
-    [{ text: `Lecture "${file.name}"\n\n${formatSlides(slides, 2500)}${languageReminder(subject.mode)}` }], deckSummary.schema);
-  const summary = deckSummary.parse(raw, slides.length);
+  const raw = await generateJson(code, deckSummary.system,
+    [{ text: `Lecture "${file.name}"\n\n${formatSlides(slides, 2500)}${languageReminder}` }], deckSummary.schema);
+  const summaryBlocks = deckSummary.parse(raw, slides.length);
   const now = currentFile(file.id);
-  if (now) await save('files', { ...now, summaries: { ...now.summaries, [subject.mode]: summary } });
+  if (now) await save('files', { ...now, summaryBlocks });
 }
 
 /** Saves the failure on the item itself, so the rest of the queue can go on. */
@@ -286,21 +284,6 @@ export async function regenerateLesson(topic: Topic, lessonId: string): Promise<
   await request('lesson', topic.id);
 }
 
-/**
- * Finds lessons of open topics that were saved in the wrong language and writes them
- * again. The old text stays readable until the new one is ready.
- */
-async function repairLessons(): Promise<void> {
-  if (HOSTED) return; // there every lesson costs the student's own allowance
-  const d = await db();
-  const modes = new Map(getState().subjects.map((s) => [s.id, s.mode]));
-  for (const t of getState().topics) {
-    if (t.doneOn || t.refresh || t.lessonError) continue;
-    const stored = await d.get('lessons', `${t.id}:${modes.get(t.subjectId)}`);
-    if (stored && lessonInWrongLanguage(stored)) await save('topics', { ...t, refresh: true });
-  }
-}
-
 export function startGenerator(): void {
   window.addEventListener('online', kick);
   const resume = () => {
@@ -309,5 +292,5 @@ export function startGenerator(): void {
   };
   document.addEventListener('visibilitychange', resume);
   window.addEventListener('masar-synced', resume); // another device may have left work open
-  void repairLessons().catch(console.error).finally(kick);
+  kick();
 }
