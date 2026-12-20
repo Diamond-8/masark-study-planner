@@ -1,6 +1,9 @@
 import { GeneratorBar } from '../components/GeneratorBar';
 import { HoursCheck } from '../components/HoursCheck';
+import { useState } from 'react';
+import { openDay } from '../components/DayStrip';
 import { Empty, Header, toast } from '../components/ui';
+import { search } from '../lib/search';
 import { useWide } from '../lib/desktop';
 import { formatDay, today } from '../lib/dates';
 import { useT } from '../lib/i18n';
@@ -29,7 +32,9 @@ const lessonsOn = (list: Session[]) => list.filter((s) => s.kind === 'learn').le
 
 export function Plan() {
   const { t, lang, duration } = useT();
-  const { sessions, subjects, settings } = useStore();
+  const { sessions, subjects, settings, files, topics } = useStore();
+  const [query, setQuery] = useState('');
+  const found = search(query, { subjects, files, topics, sessions });
   const wide = useWide();
   const from = today();
   const exams = subjects.map((s) => ({ name: s.name, date: examOf(s, settings.examStart) })).filter((x) => x.date >= from);
@@ -41,6 +46,20 @@ export function Plan() {
     <main className="split">
       <div className="split-main">
       <Header title={t.plan} />
+      <input className="plan-search" type="search" dir="auto" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchHint} aria-label={t.searchHint} />
+      {found ? (
+        <>
+          <p className="muted small" role="status">{found.topics.length ? t.searchFound(found.topics.length, found.days.length) : t.searchNone}</p>
+          {found.days.map(({ date, sessions: list }) => (
+            <section className="plan-day" key={date}>
+              <div className="plan-day-head"><h2><button className="day-link" onClick={() => openDay(date)}>{date === from ? t.today : formatDay(date, lang)}</button></h2>
+                {date < from && <span>{t.pastDay}</span>}</div>
+              <div className="plan-sessions">{list.map((s) => <SessionRow key={s.id} session={s} readOnly />)}</div>
+            </section>
+          ))}
+          {found.unplanned.length > 0 && <p className="muted small">{t.searchUnplanned(found.unplanned.length)}</p>}
+        </>
+      ) : <>
       {!wide && overview}
       {sessions.some((s) => s.date >= from) ? (
         <>
@@ -58,6 +77,7 @@ export function Plan() {
           <button className="btn quiet wide" onClick={() => void replan().then(() => toast(t.rebalanced))}>{t.rebalance}</button>
         </>
       ) : <Empty title={t.nothingLeft} text={t.emptyPlan} />}
+      </>}
       </div>
       {wide && <aside className="split-side">{overview}</aside>}
     </main>

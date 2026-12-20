@@ -287,3 +287,6 @@ textarea, select { font: inherit; color: inherit; inline-size: 100%; padding: .7
 .face.front .dual-second { color: var(--on-navy-soft); font-size: .8em; }
 .options .dual-second { text-align: left !important; margin-top: .1em; }
 .feedback .prose > * + * { margin-top: 0; }
+.plan-search { inline-size: 100%; margin: .2rem 0 .8rem; padding: .75rem 1rem; border-radius: 1rem; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; }
+.plan-search:focus { outline: 2px solid var(--action); outline-offset: 1px; }
+.day-link { color: var(--action); text-decoration: underline; text-underline-offset: .25em; font: inherit; }
