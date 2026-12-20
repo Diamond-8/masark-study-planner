@@ -43,6 +43,8 @@ export interface State {
   quizIds: Set<string>;
   /** Cloud storage could not be reached, or the last save has not gone through. */
   storage: 'ok' | 'failed' | 'unsaved';
+  /** Sync with the student's other devices (our own site only). `at` is the last success. */
+  sync: { busy: boolean; error: '' | 'offline' | 'bad_access_code' | 'server'; at: number };
   /** Ids of stored lessons: `${topicId}:${mode}`. */
   lessonIds: Set<string>;
   shortages: Shortage[];
@@ -52,19 +54,22 @@ export interface State {
 
 let state: State = {
   ready: false, settings: DEFAULT_SETTINGS, subjects: [], files: [], topics: [], sessions: [], lessonIds: new Set(),
-  cards: [], attempts: [], stats: [], quizIds: new Set(), storage: 'ok',
+  cards: [], attempts: [], stats: [], quizIds: new Set(), storage: 'ok', sync: { busy: false, error: '', at: 0 },
   shortages: [], neededHours: 0,
   generator: { running: false, label: '', kind: '', blocked: '', waiting: false, resumeAt: 0 },
 };
 const listeners = new Set<() => void>();
+/** Counts changes, so a slow read never replaces something newer. */
+let version = 0;
 
 export const getState = () => state;
 export const setState = (patch: Partial<State>) => {
   state = { ...state, ...patch };
+  version++;
   listeners.forEach((l) => l());
 };
-export const useStore = () =>
-  useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), getState);
+export const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+export const useStore = () => useSyncExternalStore(subscribe, getState);
 
 type Mirrored = { subjects: Subject; files: StudyFile; topics: Topic; sessions: Session; cards: Card; attempts: Attempt; stats: DayStats };
 
@@ -76,7 +81,7 @@ export async function save<K extends keyof Mirrored>(store: K, value: Mirrored[K
   setState({ [store]: i < 0 ? [...list, value] : list.map((x, j) => (j === i ? value : x)) } as Partial<State>);
 }
 
-export async function start(): Promise<void> {
+export async function start(beforePlan: () => Promise<void>): Promise<void> {
   if (HOSTED) {
     try {
       await connect({ problem: (failed) => setState({ storage: failed ? 'unsaved' : 'ok' }), remote: () => void mirror() });
@@ -85,7 +90,9 @@ export async function start(): Promise<void> {
       return setState({ ready: true, storage: 'failed' });
     }
   }
-  await load();
+  await mirror();
+  await beforePlan();
+  await ensurePlan();
 }
 
 export async function load(): Promise<void> {
@@ -93,12 +100,15 @@ export async function load(): Promise<void> {
   await ensurePlan();
 }
 
-async function mirror(): Promise<void> {
+/** Reads everything from storage into memory. */
+export async function mirror(attempt = 0): Promise<void> {
   const d = await db();
+  const before = version;
   const [settings, subjects, files, topics, sessions, lessonIds, cards, attempts, stats, quizIds] = await Promise.all([
     d.get('settings', 'main'), d.getAll('subjects'), d.getAll('files'), d.getAll('topics'), d.getAll('sessions'), d.getAllKeys('lessons'),
     d.getAll('cards'), d.getAll('attempts'), d.getAll('stats'), d.getAllKeys('quizzes'),
   ]);
+  if (version !== before && attempt < 5) return mirror(attempt + 1);
   setState({
     cards, attempts, stats, quizIds: new Set(quizIds),
     ready: true, settings: { ...DEFAULT_SETTINGS, ...settings }, files: files.sort((a, b) => a.createdAt - b.createdAt),
@@ -136,7 +146,6 @@ export function planInput(): PlanInput {
 
 /** Rebuilds everything that is not finished yet, from today on. */
 export async function replan(extraToday = 0): Promise<void> {
-  const done = state.sessions.filter((s) => s.doneAt);
   const plan = buildPlan({ ...planInput(), extraToday });
   const fresh = plan.sessions.map((s) => ({ ...s, id: crypto.randomUUID() }));
   const d = await db();
@@ -146,7 +155,7 @@ export async function replan(extraToday = 0): Promise<void> {
   const next = { ...state.settings, plannedOn: today() };
   void tx.objectStore('settings').put(next, 'main');
   await tx.done;
-  setState({ sessions: [...done, ...fresh], settings: next, shortages: plan.shortages, neededHours: plan.neededHours });
+  setState({ sessions: [...state.sessions.filter((s) => s.doneAt), ...fresh], settings: { ...state.settings, plannedOn: next.plannedOn }, shortages: plan.shortages, neededHours: plan.neededHours });
 }
 
 /** On a new day, missed sessions are spread over the days that remain. */
@@ -294,5 +303,13 @@ export async function removeSubject(id: string): Promise<void> {
 
 export async function wipeAll(): Promise<void> {
   const d = await db();
-  for (const s of [...DATA_STORES, 'slideImages', 'originals', 'settings'] as const) await d.clear(s);
+  if (HOSTED) {
+    for (const s of [...DATA_STORES, 'slideImages', 'originals', 'settings'] as const) await d.clear(s);
+    return;
+  }
+  // All at once, with the sync state: a half-empty device must never look like the student deleted things.
+  const all = [...DATA_STORES, 'slideImages', 'originals', 'settings', 'sync'] as const;
+  const tx = d.transaction(all, 'readwrite');
+  for (const s of all) void tx.objectStore(s).clear();
+  await tx.done;
 }

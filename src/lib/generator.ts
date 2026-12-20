@@ -5,6 +5,7 @@
 import { AiError, generateJson, toBase64, type Part } from './ai';
 import { db, getSlides } from './db';
 import { holdQueue } from './cloud';
+import { endTurn, takeTurn } from './sync';
 import { HOSTED, imagesPerRequest } from './platform';
 import { analysis, deckSummary, formatSlides, languageReminder, lesson, lessonInWrongLanguage, ocr, quiz, quizKey, wrongLanguage } from './prompts';
 import { getState, replan, save, saveCards, setState, type GeneratorState } from './store';
@@ -114,10 +115,10 @@ async function run(job: Job): Promise<void> {
       [{ text: `Lecture "${file.name}", ${slides.length} slides.\n\n${formatSlides(slides, 1500)}` }], analysis.schema);
     const drafts = analysis.parse(raw, slides.length);
     const now = currentFile(file.id);
-    if (!now) return;
+    if (now?.status !== 'analyze') return; // deleted, or finished on another device
     const base = file.createdAt * 1000; // keeps topics of earlier files first
     for (const [i, t] of drafts.entries()) {
-      await save('topics', { id: crypto.randomUUID(), subjectId: subject.id, fileId: file.id, order: base + i, doneOn: '', ...t });
+      await save('topics', { id: `${file.id}-${i}`, subjectId: subject.id, fileId: file.id, order: base + i, doneOn: '', ...t });
     }
     await save('files', { ...now, status: 'ready', error: undefined });
     await replan();
@@ -194,7 +195,7 @@ async function loop(): Promise<void> {
   const { settings, generator } = getState();
   if (generator.running || !settings.onboarded || (!HOSTED && !settings.accessCode)) return;
   clearTimeout(timer);
-  const job = nextJob();
+  let job = nextJob();
   const waiting = !filesAllowed && getState().files.some((f) => f.status === 'ocr' || f.status === 'analyze');
   if (!job) { patch({ label: '', kind: '', blocked: '', waiting }); return void holdScreen(false); }
 
@@ -203,14 +204,22 @@ async function loop(): Promise<void> {
   let delay = SPACING_MS;
   const key = `${job.kind}:${'topic' in job ? job.topic.id : job.file.id}`;
   let renew: ReturnType<typeof setInterval> | undefined;
-  if (HOSTED) {
-    if (!(await holdQueue())) {
-      patch({ running: false, blocked: 'other_tab', resumeAt: Date.now() + 45_000 });
-      timer = setTimeout(kick, 45_000);
-      return;
-    }
-    renew = setInterval(() => void holdQueue(), 50_000);
+  const hold = HOSTED ? holdQueue : takeTurn;
+  if (!(await hold())) {
+    const wait = HOSTED ? 45_000 : 12_000;
+    patch({ running: false, blocked: 'other_tab', resumeAt: Date.now() + wait });
+    timer = setTimeout(kick, wait);
+    return;
   }
+  // Another device may have finished this work already.
+  const still = nextJob();
+  if (!still || still.kind !== job.kind || ('topic' in still ? still.topic.id : still.file.id) !== key.slice(key.indexOf(':') + 1)) {
+    patch({ running: false });
+    timer = setTimeout(kick, 0);
+    return;
+  }
+  job = still;
+  renew = setInterval(() => void hold(), 50_000);
   try {
     await run(job);
     failures = { key: '', count: 0 };
@@ -230,6 +239,7 @@ async function loop(): Promise<void> {
   } finally {
     clearInterval(renew);
   }
+  if (!HOSTED) await endTurn();
   patch({ running: false });
   timer = setTimeout(kick, delay);
 }
@@ -293,9 +303,11 @@ async function repairLessons(): Promise<void> {
 
 export function startGenerator(): void {
   window.addEventListener('online', kick);
-  document.addEventListener('visibilitychange', () => {
+  const resume = () => {
     const { blocked, resumeAt } = getState().generator;
     if (document.visibilityState === 'visible' && (!blocked || Date.now() >= resumeAt)) kick();
-  });
+  };
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('masar-synced', resume); // another device may have left work open
   void repairLessons().catch(console.error).finally(kick);
 }

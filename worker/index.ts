@@ -3,7 +3,12 @@
  * and a ready-made Gemini request body, which is forwarded without being parsed
  * (keeps us far below the 10 ms CPU limit of the free plan).
  */
+import { SyncStore } from './sync';
+export { SyncStore };
+
 interface Env {
+  /** The student's own data, shared by their devices. */
+  SYNC?: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
   GEMINI_API_KEY?: string;
   ACCESS_CODE?: string;
   MODELS: string;
@@ -39,6 +44,10 @@ export default {
       return json(401, 'bad_access_code');
     }
     if (pathname === '/api/check') return Response.json({ ok: true });
+    if (pathname === '/api/sync' || pathname.startsWith('/api/sync/')) {
+      if (!env.SYNC) return json(503, 'server_not_configured');
+      return env.SYNC.get(env.SYNC.idFromName('main')).fetch(request);
+    }
     if (pathname !== '/api/generate' || request.method !== 'POST') return json(404, 'not_found');
 
     if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json(413, 'too_large');

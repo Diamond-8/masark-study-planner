@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { db, getSlides } from '../lib/db';
+import { fetchOriginal } from '../lib/sync';
 import { openPdf, renderPdfPage } from '../lib/extract';
 import { useT } from '../lib/i18n';
 import type { StudyFile } from '../lib/types';
@@ -23,7 +24,7 @@ export function SlideViewer({ file, start, onClose }: { file: StudyFile; start: 
       if (!live) return;
       setText(slide?.text ?? '');
       if (file.kind !== 'pdf') return setStatus('ready');
-      const original = await (await db()).get('originals', file.id);
+      const original = (await (await db()).get('originals', file.id)) ?? (await fetchOriginal(file.id));
       if (!original) return live && setStatus('missing');
       const pdf = await openPdf(original.data);
       try {

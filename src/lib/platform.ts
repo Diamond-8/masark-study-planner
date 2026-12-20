@@ -6,7 +6,7 @@
 export const HOSTED = import.meta.env.VITE_TARGET === 'claude';
 
 /** Shown in Settings so the student can tell whether an update arrived. Raise it with every release. */
-export const APP_VERSION = 4;
+export const APP_VERSION = 5;
 
 /* The small part of the host API that this app uses. */
 interface Snap { id: string; exists: boolean; data(): Record<string, any> | undefined; metadata: { fromCache: boolean } }

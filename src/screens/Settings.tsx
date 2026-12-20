@@ -8,6 +8,7 @@ import { kick } from '../lib/generator';
 import { useT } from '../lib/i18n';
 import { APP_VERSION, HOSTED } from '../lib/platform';
 import { flush } from '../lib/cloud';
+import { syncNow } from '../lib/sync';
 import { updateSettings, useStore, wipeAll } from '../lib/store';
 
 /** Access code box with a live check. Shared with onboarding. */
@@ -44,7 +45,7 @@ export function AccessCode({ onOk }: { onOk?: () => void }) {
 
 export function SettingsPage() {
   const { t, lang } = useT();
-  const { settings: s } = useStore();
+  const { settings: s, sync } = useStore();
   const [withFiles, setWithFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState<File | null>(null);
@@ -81,7 +82,13 @@ export function SettingsPage() {
         <div className="field"><span className="label">{t.textSize}</span><Stepper label={t.textSize} value={Math.round(s.textScale * 100)} min={85} max={145} step={10} format={(v) => `${v}%`} onChange={(v) => void updateSettings({ textScale: v / 100 })} /><div className="prose sample"><p>{t.sample}</p></div></div>
       </section>
 
-      {!HOSTED && <section className="panel"><h2>{t.ai}</h2><AccessCode /></section>}
+      {!HOSTED && <section className="panel"><h2>{t.ai}</h2><AccessCode onOk={() => void syncNow()} /></section>}
+
+      {!HOSTED && s.accessCode && <section className="panel"><h2>{t.sync}</h2><p>{t.syncText}</p>
+        <p className="field"><bdi className="sync-link" dir="ltr">{location.host}</bdi></p>
+        <p className={sync.error ? 'error' : 'muted small'} role="status">{sync.busy ? t.syncing : sync.error ? t.syncErrors[sync.error] : sync.at ? t.syncedAt(new Intl.DateTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(sync.at)) : ''}</p>
+        <div className="row-actions"><button className="btn quiet" disabled={sync.busy} onClick={() => void syncNow()}>{t.syncNow}</button></div>
+      </section>}
 
       <section className="panel"><h2>{t.backup}</h2><p>{HOSTED ? t.backupTextHosted : t.backupText}</p>
         <label className="switch"><input type="checkbox" checked={withFiles} onChange={(e) => { setWithFiles(e.target.checked); setPrepared(null); }} /><span>{t.withFiles}</span></label>
@@ -96,7 +103,7 @@ export function SettingsPage() {
       </section>
       <p className="muted small">{t.version(APP_VERSION)}</p>
       {importing && <Confirm text={t.importQ} action={t.replace} onClose={() => setImporting(null)} onConfirm={() => void restoreBackup(importing).then(() => { toast(t.imported); kick(); }, (e) => { console.error(e); toast(t.notBackup); })} />}
-      {wiping && <Confirm text={t.wipeQ} action={t.wipe} onClose={() => setWiping(false)} onConfirm={() => void wipeAll().then(() => (HOSTED ? flush() : undefined)).then(() => location.reload())} />}
+      {wiping && <Confirm text={HOSTED ? t.wipeQHosted : t.wipeQ} action={t.wipe} onClose={() => setWiping(false)} onConfirm={() => void wipeAll().then(() => (HOSTED ? flush() : undefined)).then(() => location.reload())} />}
     </main>
   );
 }

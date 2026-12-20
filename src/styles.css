@@ -167,3 +167,5 @@ textarea, select { font: inherit; color: inherit; inline-size: 100%; padding: .7
 .tabs-sticky::before { content: ''; position: absolute; inset-inline: -1.15rem; inset-block: -8rem 0; background: var(--bg); z-index: -1; pointer-events: none; clip-path: inset(0 0 0 0); }
 /* The title sits above that cover while it is still on screen. */
 .lesson > .top, .lesson > .lesson-meta { position: relative; z-index: 4; }
+
+.sync-link { display: block; text-align: center; font-family: var(--mono, 'IBM Plex Mono', monospace); font-size: .85rem; overflow-wrap: anywhere; user-select: all; }

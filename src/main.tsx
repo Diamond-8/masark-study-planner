@@ -13,6 +13,7 @@ import { useT } from './lib/i18n';
 import { HOSTED } from './lib/platform';
 import { go, useRoute } from './lib/router';
 import { ensurePlan, getState, start, useStore } from './lib/store';
+import { startSync, syncNow } from './lib/sync';
 import { CardsPage, DeckPage } from './screens/Cards';
 import { LessonPage } from './screens/LessonPage';
 import { Onboarding } from './screens/Onboarding';
@@ -100,4 +101,11 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Guard><App /></Guard></StrictMode>);
-void start().then(() => getState().storage !== 'failed' && startGenerator());
+void start(async () => {
+  // Take what another device did before planning a new day, but never make the student wait for the network.
+  await Promise.race([syncNow(), new Promise((r) => setTimeout(r, 5000))]);
+}).then(() => {
+  if (getState().storage === 'failed') return;
+  startSync();
+  startGenerator();
+});

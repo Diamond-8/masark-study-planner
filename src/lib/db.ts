@@ -3,6 +3,9 @@ import { cloud } from './cloud';
 import { HOSTED } from './platform';
 import type { Attempt, Card, DayStats, Lesson, Quiz, Session, Settings, Slide, SlideImage, StudyFile, Subject, Topic } from './types';
 
+/** What the server last had for one row. `k` is "store/id"; keys starting with "_" hold other sync state. */
+export interface SyncRow { k: string; rev: number; hash: string }
+
 interface MasarDB extends DBSchema {
   settings: { key: string; value: Settings };
   subjects: { key: string; value: Subject };
@@ -18,6 +21,7 @@ interface MasarDB extends DBSchema {
   stats: { key: string; value: DayStats };
   /** Original uploads, used to show the real slide behind a reference. */
   originals: { key: string; value: { id: string; data: ArrayBuffer } };
+  sync: { key: string; value: SyncRow };
 }
 
 export type StoreName = 'subjects' | 'files' | 'topics' | 'sessions' | 'lessons' | 'slides' | 'slideImages' | 'originals' | 'cards' | 'quizzes' | 'attempts' | 'stats';
@@ -26,8 +30,11 @@ export const DATA_STORES: StoreName[] = ['subjects', 'files', 'topics', 'session
 let instance: Promise<IDBPDatabase<MasarDB>> | null = null;
 
 export const db = (): Promise<IDBPDatabase<MasarDB>> =>
-  HOSTED ? Promise.resolve(cloud as unknown as IDBPDatabase<MasarDB>) : (instance ??= openDB<MasarDB>('masar', 2, {
+  HOSTED ? Promise.resolve(cloud as unknown as IDBPDatabase<MasarDB>) : (instance ??= openDB<MasarDB>('masar', 3, {
+    // A newer version of the app is waiting in another tab.
+    blocking: (_now, _next, e) => { (e.target as IDBDatabase).close(); location.reload(); },
     upgrade(d, from) {
+      if (from < 3) d.createObjectStore('sync', { keyPath: 'k' });
       if (from < 2) for (const s of ['cards', 'quizzes', 'attempts', 'stats'] as const) d.createObjectStore(s, { keyPath: 'id' });
       if (from >= 1) return;
       d.createObjectStore('settings');
