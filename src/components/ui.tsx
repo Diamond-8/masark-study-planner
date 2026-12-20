@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../lib/i18n';
+import { COLOR_ICONS } from './ColorIcon';
 
 const PATHS = {
-  today: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
-  plan: 'M4 6.5h16M4 12h10M4 17.5h13',
-  subjects: 'M5 4.5h5a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H5a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1ZM19 4.5h-5a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h5a1 1 0 0 0 1-1V5.5a1 1 0 0 0-1-1Z',
-  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   back: 'M15 5l-7 7 7 7', chevron: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18',
-  file: 'M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20V3.5ZM14 3.5v4h4', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', edit: 'M5 19h3L18.5 8.5l-3-3L5 16v3Z',
-  flame: 'M12 3c1 4 5 5.500 5 10.500a5 5 0 0 1-10 0c0-2 1-3 2-4 .5 1.500 1.300 2 2 2C11.500 8.500 11 6 12 3Z',
 };
-export type IconName = keyof typeof PATHS;
+export type IconName = keyof typeof PATHS | keyof typeof COLOR_ICONS;
 
-export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) => (
-  <svg className={name === 'back' || name === 'chevron' ? 'icon mirror' : 'icon'} width={size} height={size} viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>
-);
+export const Icon = ({ name, size = 24 }: { name: IconName; size?: number }) =>
+  name in COLOR_ICONS ? (
+    <svg className="icon color" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{COLOR_ICONS[name as keyof typeof COLOR_ICONS]}</svg>
+  ) : (
+    <svg className={name === 'back' || name === 'chevron' ? 'icon mirror' : 'icon'} width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name as keyof typeof PATHS]} /></svg>
+  );
 
 export function Header({ title, onBack, action }: { title: string; onBack?: () => void; action?: ReactNode }) {
   const { t } = useT();

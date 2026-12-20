@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HoursCheck } from '../components/HoursCheck';
-import { Confirm, Header, Segmented, Stepper, toast, Weekdays } from '../components/ui';
+import { Confirm, Header, Icon, Segmented, Stepper, toast, Weekdays } from '../components/ui';
 import { AiError, checkAccess } from '../lib/ai';
 import { createBackup, deliver, restoreBackup } from '../lib/backup';
 import { formatDay, today } from '../lib/dates';
@@ -9,7 +9,8 @@ import { useT } from '../lib/i18n';
 import { APP_VERSION, HOSTED } from '../lib/platform';
 import { flush } from '../lib/cloud';
 import { syncNow } from '../lib/sync';
-import { updateSettings, useStore, wipeAll } from '../lib/store';
+import { levelOf, totalPoints } from '../lib/progress';
+import { resetPoints, updateSettings, useStore, wipeAll } from '../lib/store';
 
 /** Access code box with a live check. Shared with onboarding. */
 export function AccessCode({ onOk }: { onOk?: () => void }) {
@@ -45,7 +46,9 @@ export function AccessCode({ onOk }: { onOk?: () => void }) {
 
 export function SettingsPage() {
   const { t, lang } = useT();
-  const { settings: s, sync } = useStore();
+  const { settings: s, sync, sessions, attempts, stats } = useStore();
+  const points = totalPoints(sessions, attempts, stats, s.pointsReset);
+  const [resetting, setResetting] = useState(false);
   const [withFiles, setWithFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState<File | null>(null);
@@ -83,6 +86,11 @@ export function SettingsPage() {
         <div className="field"><span className="label">{t.textSize}</span><Stepper label={t.textSize} value={Math.round(s.textScale * 100)} min={85} max={145} step={10} format={(v) => `${v}%`} onChange={(v) => void updateSettings({ textScale: v / 100 })} /><div className="prose sample"><p>{t.sample}</p></div></div>
       </section>
 
+      <section className="panel"><h2>{t.pointsTitle}</h2>
+        <p className="points-now"><Icon name="star" size={28} /><strong>{t.points(points)}</strong><span className="muted">{t.level(levelOf(points).level)}</span></p>
+        <div className="row-actions"><button className="btn quiet" disabled={!points} onClick={() => setResetting(true)}>{t.resetPoints}</button></div>
+      </section>
+
       {!HOSTED && <section className="panel"><h2>{t.ai}</h2><AccessCode onOk={() => void syncNow()} /></section>}
 
       {!HOSTED && s.accessCode && <section className="panel"><h2>{t.sync}</h2><p>{t.syncText}</p>
@@ -105,6 +113,7 @@ export function SettingsPage() {
       </div>
       <p className="muted small">{t.version(APP_VERSION)}</p>
       {importing && <Confirm text={t.importQ} action={t.replace} onClose={() => setImporting(null)} onConfirm={() => void restoreBackup(importing).then(() => { toast(t.imported); kick(); }, (e) => { console.error(e); toast(t.notBackup); })} />}
+      {resetting && <Confirm text={t.resetPointsQ} action={t.resetPoints} onClose={() => setResetting(false)} onConfirm={() => void resetPoints().then(() => toast(t.pointsCleared))} />}
       {wiping && <Confirm text={HOSTED ? t.wipeQHosted : t.wipeQ} action={t.wipe} onClose={() => setWiping(false)} onConfirm={() => void wipeAll().then(() => (HOSTED ? flush() : undefined)).then(() => location.reload())} />}
     </main>
   );

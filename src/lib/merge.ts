@@ -3,6 +3,7 @@ import type { Card, DayStats, Session, Settings, StudyFile, Subject, Topic } fro
 
 /** Sent in this order, so another device never sees a topic before its file, or a plan before its topics. */
 const ORDER = ['subjects', 'files', 'slides', 'topics', 'lessons', 'cards', 'quizzes', 'attempts', 'stats', 'sessions', 'settings', 'plan'];
+export const isKnown = (k: string) => ORDER.includes(storeOf(k));
 export const storeOf = (k: string) => k.slice(0, k.indexOf('/'));
 export const idOf = (k: string) => k.slice(k.indexOf('/') + 1);
 export const byOrder = (a: string, b: string) => ORDER.indexOf(storeOf(a)) - ORDER.indexOf(storeOf(b));
@@ -21,9 +22,9 @@ export function hash(s: string): string {
 }
 
 /** Study settings follow the student. Appearance and the access code belong to one device. */
-export type SharedSettings = Pick<Settings, 'examStart' | 'hoursPerDay' | 'offWeekdays' | 'offDates'>;
+export type SharedSettings = Pick<Settings, 'examStart' | 'hoursPerDay' | 'offWeekdays' | 'offDates' | 'pointsReset'>;
 export const sharedSettings = (s: Settings): SharedSettings =>
-  ({ examStart: s.examStart, hoursPerDay: s.hoursPerDay, offWeekdays: s.offWeekdays, offDates: s.offDates });
+  ({ examStart: s.examStart, hoursPerDay: s.hoursPerDay, offWeekdays: s.offWeekdays, offDates: s.offDates, pointsReset: s.pointsReset });
 
 /** Unfinished sessions are rebuilt all the time, so together they count as one row. */
 export interface PlanRow { on: string; sessions: Session[] }
@@ -49,7 +50,10 @@ export function merge(store: string, mine: any, theirs: any): any {
       return { ...(m.status === 'ready' && t.status !== 'ready' ? m : t), summaries: { ...m.summaries, ...t.summaries } };
     }
     case 'subjects': return mine as Subject;
-    case 'settings': return mine as SharedSettings;
+    case 'settings': {
+      const [m, t] = [mine as SharedSettings, theirs as SharedSettings];
+      return { ...m, pointsReset: (t.pointsReset?.at ?? 0) > (m.pointsReset?.at ?? 0) ? t.pointsReset : m.pointsReset };
+    }
     default: return theirs;
   }
 }

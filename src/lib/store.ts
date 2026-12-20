@@ -123,6 +123,10 @@ export async function updateSettings(patch: Partial<Settings>, opts = { replan: 
   if (opts.replan) await replan();
 }
 
+/** Points and level start again from zero. Lessons, plan and streak stay. */
+export const resetPoints = (): Promise<void> =>
+  updateSettings({ pointsReset: { at: Date.now(), day: today(), cards: state.stats.find((s) => s.id === today())?.cards ?? 0 } });
+
 // ---------- Plan ----------
 
 export const modes = () => new Map(state.subjects.map((s) => [s.id, s.mode]));
@@ -137,16 +141,19 @@ export function planInput(): PlanInput {
   const { settings, subjects, topics } = state;
   const done = state.sessions.filter((s) => s.doneAt);
   const now = new Date();
+  // A day the student has finished stays finished: working ahead never puts new lessons into it.
+  const ofToday = state.sessions.filter((s) => s.date === today());
+  const closed = settings.plannedOn === today() && ofToday.length > 0 && ofToday.every((s) => s.doneAt);
   return {
     today: today(), subjects, topics, done, examStart: settings.examStart, hoursPerDay: settings.hoursPerDay,
     offWeekdays: settings.offWeekdays, offDates: settings.offDates, ...quizSignals(done),
-    minutesLeftToday: 24 * 60 - now.getHours() * 60 - now.getMinutes(),
+    minutesLeftToday: closed ? 0 : 24 * 60 - now.getHours() * 60 - now.getMinutes(),
   };
 }
 
 /** Rebuilds everything that is not finished yet, from today on. */
-export async function replan(extraToday = 0): Promise<void> {
-  const plan = buildPlan({ ...planInput(), extraToday });
+export async function replan(): Promise<void> {
+  const plan = buildPlan(planInput());
   const fresh = plan.sessions.map((s) => ({ ...s, id: crypto.randomUUID() }));
   const d = await db();
   const tx = d.transaction(['sessions', 'settings'], 'readwrite');
@@ -233,7 +240,7 @@ export async function setTopicDone(id: string, done: boolean): Promise<void> {
   const topic = state.topics.find((t) => t.id === id);
   if (!topic) return;
   for (const s of state.sessions) {
-    if (done && s.kind === 'learn' && s.topicIds[0] === id && s.date === today() && !s.doneAt) await save('sessions', { ...s, doneAt: Date.now() });
+    if (done && s.kind === 'learn' && s.topicIds[0] === id && s.date >= today() && !s.doneAt) await save('sessions', { ...s, doneAt: Date.now() });
   }
   await save('topics', { ...topic, doneOn: done ? today() : '' });
   if (done) await activateCards(id);
@@ -271,6 +278,7 @@ export async function addFile(subjectId: string, file: File, onProgress: (done: 
 }
 
 export async function removeFile(id: string): Promise<void> {
+  const subjectId = state.files.find((f) => f.id === id)?.subjectId;
   const topicIds = state.topics.filter((t) => t.fileId === id).map((t) => t.id);
   const d = await db();
   const tx = d.transaction(['files', 'slides', 'slideImages', 'originals', 'topics', 'lessons', 'cards', 'quizzes'], 'readwrite');
@@ -291,13 +299,39 @@ export async function removeFile(id: string): Promise<void> {
   setState({ files: state.files.filter((f) => f.id !== id), topics: state.topics.filter((t) => t.fileId !== id),
     cards: state.cards.filter((c) => !cards.includes(c)), quizIds: new Set([...state.quizIds].filter((k) => !quizzes.includes(k))),
   });
+  if (subjectId) await removeLeftovers(subjectId);
 }
 
-/** Finished sessions stay, so earned points are never taken away. */
+/**
+ * Deletes finished sessions, results and cards whose subject or topics are gone.
+ * Call it only when the data is complete: in the middle of a sync a topic may simply not have arrived yet.
+ */
+export async function removeLeftovers(subjectId = ''): Promise<boolean> {
+  const mine = (x: { subjectId: string }) => !subjectId || x.subjectId === subjectId;
+  const topics = new Set(state.topics.map((t) => t.id));
+  const subjects = new Set(state.subjects.map((s) => s.id));
+  const sessions = state.sessions.filter((s) => mine(s) && (!subjects.has(s.subjectId) || !s.topicIds.some((id) => topics.has(id))));
+  const attempts = state.attempts.filter((a) => mine(a) && (!subjects.has(a.subjectId) || (!!a.topicId && !topics.has(a.topicId))));
+  const cards = state.cards.filter((c) => mine(c) && !topics.has(c.topicId));
+  if (!sessions.length && !attempts.length && !cards.length) return false;
+  const tx = (await db()).transaction(['sessions', 'attempts', 'cards'], 'readwrite');
+  for (const s of sessions) void tx.objectStore('sessions').delete(s.id);
+  for (const a of attempts) void tx.objectStore('attempts').delete(a.id);
+  for (const c of cards) void tx.objectStore('cards').delete(c.id);
+  await tx.done;
+  const gone = new Set<string>([...sessions, ...attempts, ...cards].map((x) => x.id));
+  setState({
+    sessions: state.sessions.filter((x) => !gone.has(x.id)), attempts: state.attempts.filter((x) => !gone.has(x.id)), cards: state.cards.filter((x) => !gone.has(x.id)),
+  });
+  return true;
+}
+
+/** Removes the subject and everything that belongs to it, finished lessons included. */
 export async function removeSubject(id: string): Promise<void> {
   for (const f of state.files.filter((x) => x.subjectId === id)) await removeFile(f.id);
   await (await db()).delete('subjects', id);
   setState({ subjects: state.subjects.filter((s) => s.id !== id) });
+  await removeLeftovers(id);
   await replan();
 }
 

@@ -197,8 +197,8 @@ export function SubjectPage({ id }: { id: string }) {
         <p className="muted small"><span>{Math.round(value * 100)}%</span>{exam && <span>{t.examDate}: {formatDay(exam, lang)}</span>}</p></div>
       <GeneratorBar />
       {mine.length > 0 && <div className="subject-tools">
-        <button className="btn quiet" onClick={() => go(`mock/${id}`)}>{t.mockExam}</button>
-        <button className="btn quiet" onClick={() => go(`deck/${id}`)}>{t.cards} ({cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode)).length})</button>
+        <button className="btn quiet" onClick={() => go(`mock/${id}`)}><Icon name="exam" size={20} />{t.mockExam}</button>
+        <button className="btn quiet" onClick={() => go(`deck/${id}`)}><Icon name="cards" size={20} />{t.cards} ({cards.filter((c) => c.subjectId === id && (c.own || c.mode === subject.mode)).length})</button>
       </div>}
     </>
   );

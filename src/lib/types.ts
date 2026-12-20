@@ -19,6 +19,8 @@ export interface Settings {
   offDates: Day[];
   /** Day the plan was last built, used to rebalance once per new day. */
   plannedOn: Day;
+  /** Points count only from here on. `cards` were already reviewed that day. */
+  pointsReset?: { at: number; day: Day; cards: number };
 }
 
 /** How the student expects to be examined. "auto" = not known, the AI chooses what suits the material. */

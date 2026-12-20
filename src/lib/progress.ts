@@ -1,14 +1,16 @@
 /** Points, streak and progress are derived from finished sessions, so undoing one always stays consistent. */
-import { addDays, weekday } from './dates';
+import { addDays, toDay, weekday } from './dates';
 import { learnedMinutes } from './planner';
 import type { Attempt, Day, DayStats, Session, Settings, Topic } from './types';
 
 const DAY_BONUS = 50;
 
-/** Days where something was planned and everything planned is finished. */
-const completeDays = (sessions: Session[]): Set<Day> => {
+/** Days where something was planned and everything planned is finished, with the moment the last part was done. */
+const completeDays = (sessions: Session[]): Map<Day, number> => {
   const open = new Set(sessions.filter((s) => !s.doneAt).map((s) => s.date));
-  return new Set(sessions.filter((s) => s.doneAt && !open.has(s.date)).map((s) => s.date));
+  const days = new Map<Day, number>();
+  for (const s of sessions) if (s.doneAt && !open.has(s.date)) days.set(s.date, Math.max(days.get(s.date) ?? 0, s.doneAt));
+  return days;
 };
 
 export const pointsFor = (s: Session): number => s.minutes;
@@ -17,9 +19,14 @@ const POINTS = { card: 2, answer: 5, retry: 2 };
 export const attemptPoints = (a: Attempt): number =>
   Math.round(a.answers.reduce((n, x) => n + x.score, 0) * (a.kind === 'retry' ? POINTS.retry : POINTS.answer));
 
-export const totalPoints = (sessions: Session[], attempts: Attempt[] = [], stats: DayStats[] = []): number =>
-  attempts.reduce((n, a) => n + attemptPoints(a), 0) + stats.reduce((n, s) => n + s.cards * POINTS.card, 0)
-  + sessions.filter((s) => s.doneAt).reduce((n, s) => n + pointsFor(s), 0) + completeDays(sessions).size * DAY_BONUS;
+export function totalPoints(sessions: Session[], attempts: Attempt[] = [], stats: DayStats[] = [], reset?: Settings['pointsReset']): number {
+  const since = reset?.at ?? 0;
+  const cards = (s: DayStats) => (!reset || s.id > reset.day ? s.cards : s.id === reset.day ? Math.max(0, s.cards - reset.cards) : 0);
+  return attempts.filter((a) => a.at > since).reduce((n, a) => n + attemptPoints(a), 0)
+    + stats.reduce((n, s) => n + cards(s) * POINTS.card, 0)
+    + sessions.filter((s) => (s.doneAt ?? 0) > since).reduce((n, s) => n + pointsFor(s), 0)
+    + [...completeDays(sessions).values()].filter((at) => at > since).length * DAY_BONUS;
+}
 
 /** Each level needs a little more than the one before: 200, 400, 600... */
 export function levelOf(points: number): { level: number; into: number; size: number } {
@@ -29,9 +36,9 @@ export function levelOf(points: number): { level: number; into: number; size: nu
   return { level, into: rest, size: level * 200 };
 }
 
-/** Consecutive days with study. Days off never break it, and today counts once something is done. */
+/** Consecutive days with study. Days off never break it, and today counts once something is done, even a later day's lesson. */
 export function streak(sessions: Session[], settings: Settings, today: Day, otherDays: Day[] = []): number {
-  const active = new Set([...sessions.filter((s) => s.doneAt).map((s) => s.date), ...otherDays]);
+  const active = new Set([...sessions.filter((s) => s.doneAt).flatMap((s) => [s.date, toDay(new Date(s.doneAt!))]), ...otherDays]);
   const first = [...active].sort()[0];
   if (!first) return 0;
   let count = active.has(today) ? 1 : 0;

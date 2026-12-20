@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { GeneratorBar } from '../components/GeneratorBar';
 import { isolate, Line, RichText, SlideRef, directionOf, textDir } from '../components/RichText';
 import { SlideViewer } from '../components/SlideViewer';
-import { Confirm, Empty, Header, Segmented, toast } from '../components/ui';
+import { Confirm, Empty, Header, Icon, Segmented, toast } from '../components/ui';
 import { db } from '../lib/db';
 import { regenerateLesson, request } from '../lib/generator';
 import { useWide } from '../lib/desktop';
@@ -49,8 +49,8 @@ export function LessonPage({ id, initial }: { id: string; initial?: string }) {
   const actions = (
     <>
           <div className="subject-tools">
-            <button className="btn quiet" onClick={() => go(`quiz/${id}`)}>{t.quizMe}</button>
-            <button className="btn quiet" onClick={() => go(`cards/${id}`)}>{t.cards} ({cards.filter((c) => c.topicId === id && (c.own || c.mode === mode)).length})</button>
+            <button className="btn quiet" onClick={() => go(`quiz/${id}`)}><Icon name="quiz" size={20} />{t.quizMe}</button>
+            <button className="btn quiet" onClick={() => go(`cards/${id}`)}><Icon name="cards" size={20} />{t.cards} ({cards.filter((c) => c.topicId === id && (c.own || c.mode === mode)).length})</button>
           </div>
           <button className={topic.doneOn ? 'btn quiet wide' : 'btn wide'} onClick={() => void setTopicDone(id, !topic.doneOn).then(() => !topic.doneOn && toast(t.topicDone))}>{topic.doneOn ? t.reopenTopic : t.finishTopic}</button>
           <button className="text-btn center" onClick={() => setRewriting(true)}>{t.rewrite}</button>

@@ -38,8 +38,6 @@ export interface PlanInput {
   offDates: Day[];
   /** Minutes left until midnight, so a late rebuild never overfills today. */
   minutesLeftToday?: number;
-  /** Extra minutes the student asked for today. */
-  extraToday?: number;
   /** Topics with poor quiz results, weakest first. */
   weak?: string[];
   /** Flashcard minutes due today; later days get a small fixed share. */
@@ -104,17 +102,16 @@ function buildWith(input: PlanInput, gaps: number[]): Plan {
   const lastExam = [...exam.values()].sort().at(-1)!;
   const horizon = Array.from({ length: daysBetween(today, lastExam) }, (_, i) => addDays(today, i));
 
-  const doneToday = done.filter((s) => s.date === today).reduce((n, s) => n + s.minutes, 0);
+  // A day may already be finished in advance, so this counts for later days too.
+  const doneOnDay = (day: Day) => done.filter((s) => s.date === day).reduce((n, s) => n + s.minutes, 0);
   const capacityOf = (day: Day): number => {
     const full = Math.round(input.hoursPerDay * 60);
-    const extra = day === today ? (input.extraToday ?? 0) : 0;
     const isOff = input.offWeekdays.includes(weekday(day)) || input.offDates.includes(day);
     // On an exam day only half the time is realistic, and only for other subjects.
     const base = isOff ? 0 : [...exam.values()].includes(day) ? Math.round(full / 2) : full;
     const cards = Math.min(base * CARD_SHARE, day === today ? (input.cardMinutes ?? 0) : input.cardMinutes === undefined ? 0 : CARD_MINUTES_LATER);
-    const free = Math.floor(base - cards);
-    if (day !== today) return free;
-    return Math.max(0, Math.min(Math.max(0, free - doneToday) + extra, input.minutesLeftToday ?? Infinity));
+    const free = Math.max(0, Math.floor(base - cards) - doneOnDay(day));
+    return day === today ? Math.max(0, Math.min(free, input.minutesLeftToday ?? Infinity)) : free;
   };
   const capacity = new Map(horizon.map((d) => [d, capacityOf(d)]));
 
@@ -196,7 +193,7 @@ function buildWith(input: PlanInput, gaps: number[]): Plan {
     // 1. Final revision, unless it was already done today.
     for (const s of open) {
       if (finalDay.get(s.id) !== day) continue;
-      if (day === today && done.some((d) => d.kind === 'final' && d.subjectId === s.id && d.date === day)) continue;
+      if (done.some((d) => d.kind === 'final' && d.subjectId === s.id && d.date === day)) continue;
       const ids = topics.filter((t) => t.subjectId === s.id).sort((a, b) => a.order - b.order).map((t) => t.id);
       const blocks = splitBlocks(Math.min(left, finalMinutes.get(s.id)!));
       const size = Math.ceil(ids.length / blocks.length);

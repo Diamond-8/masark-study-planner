@@ -68,12 +68,14 @@ describe('buildPlan', () => {
     const learn = sessions.filter((s) => s.kind === 'learn');
     expect(learn.map((s) => [s.topicIds[0], s.minutes, s.part, s.parts])).toEqual([['a1', 50, 2, 2]]);
   });
-  it('fits a late start into the minutes left today and allows extra time', () => {
+  it('fits a late start into the minutes left today and respects days finished in advance', () => {
     const base = input({ subjects: [subject('a', '')], topics: topicsOf('a', 20) });
     expect(perDay(buildPlan({ ...base, minutesLeftToday: 45 }).sessions)[T]).toBeLessThanOrEqual(45 + OVERRUN);
     const done: Session[] = [{ id: 'x', date: T, order: 0, kind: 'learn', subjectId: 'a', topicIds: ['a0'], minutes: 240, doneAt: 1 }];
     expect(perDay(buildPlan({ ...base, done }).sessions)[T]).toBeUndefined();
-    expect(perDay(buildPlan({ ...base, done, extraToday: 60 }).sessions)[T]).toBeGreaterThan(30);
+    // A later day that was finished in advance is not filled a second time.
+    const ahead = [{ ...done[0], date: '2026-12-21' }];
+    expect(perDay(buildPlan({ ...base, done: ahead }).sessions)['2026-12-21']).toBeUndefined();
   });
   it('handles missing data, past exams and an exam tomorrow', () => {
     expect(buildPlan(input({})).sessions).toEqual([]);
@@ -121,6 +123,10 @@ describe('progress', () => {
   it('counts points with a bonus for complete days', () => {
     expect(totalPoints([s(T, 1)])).toBe(70);
     expect(totalPoints([s(T, 1), { ...s(T), id: 'z' }])).toBe(20);
+    // After a reset only new work counts, also within the same day.
+    const reset = { at: 5, day: T, cards: 4 };
+    expect(totalPoints([s(T, 1)], [], [{ id: T, cards: 4 }], reset)).toBe(0);
+    expect(totalPoints([s(T, 1), { ...s(T, 9), id: 'y' }], [], [{ id: T, cards: 6 }], reset)).toBe(20 + 50 + 4);
     expect(levelOf(650)).toEqual({ level: 3, into: 50, size: 600 });
   });
   it('measures progress by minutes', () => {

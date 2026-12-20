@@ -4,9 +4,9 @@
  * server last had, sends the differences and takes what other devices changed.
  */
 import { db, DATA_STORES, type StoreName, type SyncRow } from './db';
-import { byOrder, hash, idOf, merge, planIsStale, planRow, sharedSettings, storeOf, type PlanRow, type SharedSettings } from './merge';
+import { byOrder, hash, idOf, isKnown, merge, planIsStale, planRow, sharedSettings, storeOf, type PlanRow, type SharedSettings } from './merge';
 import { HOSTED } from './platform';
-import { DEFAULT_SETTINGS, ensurePlan, getState, mirror, replan, setState, subscribe } from './store';
+import { DEFAULT_SETTINGS, ensurePlan, getState, mirror, removeLeftovers, replan, setState, subscribe } from './store';
 import type { Session, Settings } from './types';
 
 interface Reply {
@@ -157,7 +157,7 @@ async function exchange(onlyIfChanged: boolean): Promise<void> {
       const out: string[] = [];
       for (const [k, body] of rows) if (!refused.has(k) && meta.get(k)?.hash !== hash(body)) out.push(k);
       for (const k of meta.keys()) {
-        if (k.startsWith('_') || k.startsWith('file:') || rows.has(k) || k === 'plan/main' || k === 'settings/main') continue;
+        if (k.startsWith('_') || !isKnown(k) || rows.has(k) || k === 'plan/main' || k === 'settings/main') continue;
         if (heavy || !HEAVY.includes(storeOf(k) as StoreName)) out.push(k);
       }
       out.sort(byOrder);
@@ -182,11 +182,13 @@ async function exchange(onlyIfChanged: boolean): Promise<void> {
     planConflict ||= result.planConflict;
     pulled = !reply.more;
   }
-  if (!changed) return;
-  await mirror();
+  if (changed) await mirror();
+  // Only after everything has arrived: before that, a missing topic proves nothing.
+  const cleaned = pulled && (await removeLeftovers());
+  if (!changed && !cleaned) return;
   channel?.postMessage('changed');
   const { sessions, topics, settings } = getState();
-  if (settings.onboarded && topics.length && (planConflict || planIsStale(sessions, topics))) await replan();
+  if (settings.onboarded && topics.length && (cleaned || planConflict || planIsStale(sessions, topics))) await replan();
   await ensurePlan();
   window.dispatchEvent(new Event('masar-synced'));
 }

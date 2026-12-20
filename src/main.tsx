@@ -4,7 +4,7 @@ import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import './styles.css';
-import { Component, StrictMode, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { Component, StrictMode, useEffect, useLayoutEffect, type CSSProperties, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon, Toaster, toast, type IconName } from './components/ui';
 import { today } from './lib/dates';
@@ -25,7 +25,8 @@ import { SettingsPage } from './screens/Settings';
 import { AddSubject, FilePage, SubjectPage, Subjects } from './screens/Subjects';
 import { Today } from './screens/Today';
 
-const TABS: IconName[] = ['today', 'plan', 'subjects', 'settings'];
+const TABS = ['today', 'plan', 'subjects', 'settings'] as const satisfies readonly IconName[];
+type Tab = (typeof TABS)[number];
 
 /** On a computer the side menu also lists the subjects, one click away. */
 function SubjectLinks({ current }: { current: string }) {
@@ -82,7 +83,7 @@ function App() {
   if (storage === 'failed') return <main className="empty"><h2>{t.storageFailed}</h2><p>{t.storageFailedText}</p><button className="btn" onClick={() => location.reload()}>{t.retry}</button></main>;
   if (!settings.onboarded) return <><Onboarding /><Toaster /></>;
 
-  const tab = TABS.includes(page as IconName) ? page : page === 'cards' && !id ? 'today' : 'subjects';
+  const tab: Tab = TABS.includes(page as Tab) ? (page as Tab) : page === 'day' || (page === 'cards' && !id) ? 'today' : 'subjects';
   const subjectId = ['subject', 'deck', 'mock'].includes(page) ? id : ['topic', 'quiz', 'cards'].includes(page) ? topics.find((x) => x.id === id)?.subjectId : page === 'file' ? files.find((f) => f.id === id)?.subjectId : '';
   return (
     <>
@@ -90,11 +91,12 @@ function App() {
       {page === 'cards' ? <CardsPage key={id} topicId={id} /> : page === 'deck' ? <DeckPage id={id} /> : page === 'quiz' ? <QuizPage key={id} id={id} /> : page === 'mock' ? <MockPage key={id} id={id} /> : page === 'attempt' ? <AttemptPage key={id} id={id} />
         : page === 'plan' ? <Plan /> : page === 'subjects' ? <Subjects /> : page === 'settings' ? <SettingsPage />
         : page === 'add' ? <AddSubject /> : page === 'subject' ? <SubjectPage key={id} id={id} /> : page === 'topic' ? <LessonPage key={id} id={id} initial={sub} />
-        : page === 'file' ? <FilePage key={id} id={id} /> : <Today />}
-      <nav className="tabs">
+        : page === 'file' ? <FilePage key={id} id={id} /> : <Today selected={page === 'day' ? id : ''} />}
+      <nav className="tabs" style={{ '--i': TABS.indexOf(tab) } as CSSProperties}>
+        {!wide && <span className="glass-pill" aria-hidden="true" />}
         {wide && <p className="brand">{t.brand}</p>}
         {TABS.map((name) => (
-          <a key={name} href={HOSTED ? undefined : `#/${name}`} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go(name)} onClick={(e) => { e.preventDefault(); go(name); }} aria-current={tab === name ? 'page' : undefined}><Icon name={name} /><span>{t[name as 'today' | 'plan' | 'subjects' | 'settings']}</span></a>
+          <a key={name} href={HOSTED ? undefined : `#/${name}`} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && go(name)} onClick={(e) => { e.preventDefault(); go(name); }} aria-current={tab === name ? 'page' : undefined}><Icon name={name} size={26} /><span>{t[name]}</span></a>
         ))}
         {wide && <SubjectLinks current={subjectId ?? ''} />}
       </nav>
