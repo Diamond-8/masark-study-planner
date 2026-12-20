@@ -1,0 +1,8 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+public/pdfjs
+dist-claude
+open-on-iphone.html
+.wrangler-output.ndjson

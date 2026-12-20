@@ -1,0 +1,19 @@
+{
+  "name": "masar-study-planner",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Tried in order. Each model has its own free quota, so the second one is a fallback.
+    "MODELS": "gemini-3.5-flash-lite,gemini-3.1-flash-lite",
+    // Tried first for lessons only. Its free quota is small, then the models above take over.
+    "BEST_MODEL": "gemini-3.8-flash",
+    "GEMINI_BASE": "https://generativelanguage.googleapis.com/v1beta"
+  }
+  // Secrets (never in this file): GEMINI_API_KEY, ACCESS_CODE
+}
