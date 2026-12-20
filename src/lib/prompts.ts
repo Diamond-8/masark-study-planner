@@ -1,5 +1,5 @@
 /** Prompts, schemas and validation for everything the AI produces. */
-import { AiError } from './ai';
+import { AiError } from './gemini';
 import type { DualText, Lesson, Question, QuizFormat, Slide, Subject, Topic } from './types';
 
 /** Everything is written twice, so the student can read English, Arabic, or both. */

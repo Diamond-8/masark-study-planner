@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { HoursCheck } from '../components/HoursCheck';
 import { Confirm, Header, Icon, Segmented, Stepper, toast, Weekdays } from '../components/ui';
-import { AiError, checkAccess } from '../lib/ai';
+import { checkAccess } from '../lib/ai';
+import { AiError } from '../lib/gemini';
 import { createBackup, deliver, restoreBackup } from '../lib/backup';
 import { formatDay, today } from '../lib/dates';
 import { kick } from '../lib/generator';

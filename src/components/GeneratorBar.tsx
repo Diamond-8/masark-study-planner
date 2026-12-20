@@ -1,6 +1,6 @@
 import { useT } from '../lib/i18n';
 import { HOSTED } from '../lib/platform';
-import { allowFiles, kick } from '../lib/generator';
+import { allowFiles, resumeNow } from '../lib/generator';
 import { lessonKey } from '../lib/prompts';
 import { useStore } from '../lib/store';
 import { Progress } from './ui';
@@ -21,13 +21,13 @@ export function GeneratorBar() {
     <section className={g.blocked ? 'gen gen-blocked' : 'gen'} aria-live="polite">
       {g.blocked ? (
         <>
-          <p>{t.errors[g.blocked]}{g.resumeAt > 0 && ` ${t.resumeAt(time)}`}</p>
-          <button className="text-btn" onClick={kick}>{t.resumeNow}</button>
+          <p>{t.errors[g.blocked]}{g.resumeAt > 0 && ` ${HOSTED || g.kind === 'ocr' ? t.resumeAt(time) : t.resumeAlone(time)}`}</p>
+          <button className="text-btn" onClick={resumeNow}>{t.resumeNow}</button>
         </>
       ) : (
         <p>{t.gen[g.kind]}: <bdi>{g.label}</bdi></p>
       )}
-      {!HOSTED && topics.length > 0 && <><Progress value={ready / topics.length} label={t.lessonsReady(ready, topics.length)} /><p className="muted small">{t.lessonsReady(ready, topics.length)}</p>{older && <p className="muted small">{t.rewritingBoth}</p>}</>}
+      {!HOSTED && topics.length > 0 && <><Progress value={ready / topics.length} label={t.lessonsReady(ready, topics.length)} /><p className="muted small">{t.lessonsReady(ready, topics.length)}</p>{g.kind !== 'ocr' && !g.blocked && <p className="muted small">{t.closedIsFine}</p>}{older && <p className="muted small">{t.rewritingBoth}</p>}</>}
     </section>
   );
 }

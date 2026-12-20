@@ -5,13 +5,16 @@
  */
 import { db, DATA_STORES, type StoreName, type SyncRow } from './db';
 import { byOrder, hash, idOf, isKnown, merge, planIsStale, planRow, sharedSettings, storeOf, type PlanRow, type SharedSettings } from './merge';
+import { isLocalWork } from './generator';
 import { HOSTED } from './platform';
-import { DEFAULT_SETTINGS, ensurePlan, getState, mirror, removeLeftovers, replan, setState, subscribe } from './store';
-import type { Session, Settings } from './types';
+import { DEFAULT_SETTINGS, ensurePlan, getState, mirror, removeLeftovers, replan, setState, subscribe, type GeneratorState } from './store';
+import type { Session, Settings, StudyFile } from './types';
 
 interface Reply {
   epoch: string; reset?: boolean; accepted: Record<string, number>; tooLarge?: string[];
   rows: { k: string; rev: number; body: string | null }[]; rev: number; more: boolean;
+  /** What the server is writing. */
+  work?: Pick<GeneratorState, 'running' | 'kind' | 'label' | 'resumeAt'> & { blocked: GeneratorState['blocked'] };
 }
 
 const BATCH_CHARS = 800_000;
@@ -61,12 +64,13 @@ async function scan(heavy: boolean): Promise<Map<string, string>> {
 }
 
 /** Stores one reply. Anything the student changed in the meantime is merged, never overwritten. */
-async function apply(reply: Reply, sent: Map<string, string | null>): Promise<{ changed: boolean; planConflict: boolean }> {
+async function apply(reply: Reply, sent: Map<string, string | null>): Promise<{ changed: boolean; planConflict: boolean; newTopics: boolean }> {
   const d = await db();
   const tx = d.transaction([...DATA_STORES, 'settings', 'sync', 'originals'] as const, 'readwrite');
   const meta = tx.objectStore('sync');
   let changed = false;
   let planConflict = false;
+  let newTopics = false;
   for (const [k, rev] of Object.entries(reply.accepted)) {
     const body = sent.get(k);
     if (body == null) { void meta.delete(k); void meta.delete(`file:${idOf(k)}`); } else void meta.put({ k, rev, hash: hash(body) });
@@ -123,13 +127,22 @@ async function apply(reply: Reply, sent: Map<string, string | null>): Promise<{ 
     if (mine === body) continue;
     const theirs = JSON.parse(body);
     // An unfinished session is part of the plan, so a finished one simply replaces it.
+    // The server split a file of ours into topics: they need a place in the plan.
+    if (store === 'files' && local && (local as unknown as StudyFile).status !== 'ready' && theirs.status === 'ready') newTopics = true;
     const edited = mine && !(store === 'sessions' && !(local as unknown as Session).doneAt) && known?.hash !== hash(mine);
     void table.put(edited ? merge(store, local, theirs) : theirs);
     changed = true;
   }
   void meta.put({ k: '_cursor', rev: reply.rev, hash: reply.epoch });
   await tx.done;
-  return { changed, planConflict };
+  return { changed, planConflict, newTopics };
+}
+
+/** Shows the server's progress, unless this device is reading scanned slides itself. */
+function showWork(work: NonNullable<Reply['work']>): void {
+  const now = getState().generator;
+  if (isLocalWork() || (Object.keys(work) as (keyof typeof work)[]).every((k) => now[k] === work[k])) return;
+  setState({ generator: { ...now, ...work } });
 }
 
 let heavySeen: unknown[] = [];
@@ -173,13 +186,15 @@ async function exchange(onlyIfChanged: boolean): Promise<void> {
     }
     const reply = await post<Reply>('', {
       epoch: cursor?.hash ?? '', since: cursor?.rev ?? 0,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       changes: [...sent].map(([k, body]) => ({ k, base: meta.get(k)?.rev ?? 0, body })),
     });
     if (reply.reset) { await d.clear('sync'); pulled = false; onlyIfChanged = false; heavySeen = []; continue; }
     reply.tooLarge?.forEach((k) => refused.add(k));
     const result = await apply(reply, sent);
     changed ||= result.changed;
-    planConflict ||= result.planConflict;
+    planConflict ||= result.planConflict || result.newTopics;
+    if (reply.work) showWork(reply.work);
     pulled = !reply.more;
   }
   if (changed) await mirror();
@@ -190,7 +205,6 @@ async function exchange(onlyIfChanged: boolean): Promise<void> {
   const { sessions, topics, settings } = getState();
   if (settings.onboarded && topics.length && (cleaned || planConflict || planIsStale(sessions, topics))) await replan();
   await ensurePlan();
-  window.dispatchEvent(new Event('masar-synced'));
 }
 
 /** Sends original PDFs, so slides can be opened on every device. Small parts survive a weak connection. */
@@ -279,26 +293,23 @@ export function startSync(): void {
     if (document.visibilityState === 'visible') void syncAll(); else void syncNow(true);
   });
   window.addEventListener('online', () => void syncAll());
-  setInterval(() => document.visibilityState === 'visible' && void syncAll(), 15_000);
+  // Every 15 seconds, and more often while the server is writing something the student may be waiting for.
+  setInterval(() => {
+    const { sync, generator } = getState();
+    if (document.visibilityState === 'visible' && !sync.busy && Date.now() - sync.at > (generator.running || generator.label ? 4000 : 14_000)) void syncAll();
+  }, 5000);
   void syncAll();
 }
 
-// ---------- One device at a time asks the AI ----------
+// ---------- Work for the server ----------
 
-async function deviceId(): Promise<string> {
-  const d = await db();
-  const row = (await d.get('sync', '_device')) ?? { k: '_device', rev: 0, hash: crypto.randomUUID() };
-  await d.put('sync', row);
-  return row.hash;
-}
-
-/** Takes the turn. If another device had it before, its results are fetched first. */
-export async function takeTurn(): Promise<boolean> {
-  const turn = await post<{ acquired: boolean; fresh?: boolean }>('/lock', { holder: await deviceId(), ttl: 120_000 }).catch(() => ({ acquired: true, fresh: false }));
-  if (turn.acquired && turn.fresh) await syncNow();
-  return turn.acquired;
-}
-/** Shares the result and lets another device go next. */
-export async function endTurn(): Promise<void> {
-  if (await syncNow(true)) await post('/lock', { holder: await deviceId(), ttl: 0 }).catch(() => {});
+/** Puts something at the front of the server's queue, as "kind:id". `force` ends a pause early. */
+export async function askServer(want: string[], force = false): Promise<void> {
+  try {
+    await syncNow(true); // the server must know the newest state first
+    await post('/work', { want, force });
+    await syncNow();
+  } catch (e) {
+    if (!(e instanceof SyncError)) console.error('work', e);
+  }
 }

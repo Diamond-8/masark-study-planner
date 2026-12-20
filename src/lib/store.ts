@@ -11,7 +11,7 @@ import { extractSlides, ExtractError } from './extract';
 import { HOSTED } from './platform';
 import { buildPlan, examOf, type PlanInput, type Shortage } from './planner';
 import { weakTopics } from './progress';
-import type { AiErrorCode } from './ai';
+import type { AiErrorCode } from './gemini';
 import type { Attempt, Card, ContentMode, DayStats, Lesson, Rating, Session, Settings, Slide, StudyFile, Subject, Topic } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {

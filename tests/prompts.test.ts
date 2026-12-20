@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { msUntilQuotaReset, parseJson } from '../src/lib/ai';
+import { msUntilQuotaReset, parseJson } from '../src/lib/gemini';
 import { cleanText } from '../src/lib/extract';
 import { analysis, dropBadRefs, isBilingual, lesson } from '../src/lib/prompts';
 import type { Topic } from '../src/lib/types';
