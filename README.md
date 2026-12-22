@@ -1,4 +1,8 @@
-# مسار: مخطط المذاكرة
+# مسار: مخطط المذاكرة | Masar
+
+AI study planner that turns lecture slides into a daily plan up to the exam, with lessons, flashcards and quizzes. An installable web app in English and Arabic, with offline use and sync between devices.
+
+**Built with:** TypeScript, React, Vite, Cloudflare Workers and Durable Objects, Gemini API.
 
 تطبيق ويب يقرأ سلايداتك، ويبني خطة يومية حتى الامتحان، ويكتب لك شرح كل موضوع مع بطاقات واختبارات.
 
